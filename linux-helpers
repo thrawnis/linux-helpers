@@ -11,6 +11,7 @@ source "$LH_ROOT/lib/common.sh"
 source "$LH_ROOT/lib/pkg.sh"
 source "$LH_ROOT/lib/menu.sh"
 source "$LH_ROOT/lib/kde.sh"
+source "$LH_ROOT/lib/status.sh"
 
 # Registration order is run order (hibernation before the settings that use it,
 # SSH before the firewall, and so on).
@@ -34,7 +35,8 @@ USAGE
 }
 
 list_tasks() {
-    local id last=""
+    local id last="" mark
+    load_installed
     local tool
     for tool in 0 1; do for id in "${TASK_IDS[@]}"; do
         [[ ${TASK_TOOL[$id]} == "$tool" ]] || continue
@@ -44,19 +46,24 @@ list_tasks() {
         fi
         local reason
         reason=$(task_unavailable "$id")
-        printf '  %-20s %s%s\n' "$id" "${TASK_TITLE[$id]}" "${reason:+  [not available: $reason]}"
+        mark=" "
+        task_done "$id" && mark="✓"
+        printf '%s %-22s %s%s\n' "$mark" "$id" "${TASK_TITLE[$id]}" "${reason:+  [not available: $reason]}"
     done; done
 }
 
 porcelain() {
-    local id reason
+    local id reason state
+    load_installed
     printf 'SYSTEM\t%s\t%s\t%s\n' "$DISTRO_NAME" "$DISTRO_FAMILY" "$DESKTOP"
     for id in "${TASK_IDS[@]}"; do
         reason=$(task_unavailable "$id")
         if ((TASK_TOOL[$id])); then
             printf 'TOOL\t%s\t%s\t%s\t%s\n' "$id" "${TASK_TITLE[$id]}" "${TASK_ROOT[$id]}" "$reason"
         else
-            printf 'TASK\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason"
+            state=""
+            task_done "$id" && state="done"
+            printf 'TASK\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason" "$state"
         fi
     done
 }
@@ -103,7 +110,7 @@ main() {
     load_config
 
     case $mode in
-        list) echo "Detected: $DISTRO_NAME ($DISTRO_FAMILY family), desktop: $DESKTOP"; list_tasks ;;
+        list) echo "Detected: $DISTRO_NAME ($DISTRO_FAMILY family), desktop: $DESKTOP  (✓ = already set up)"; list_tasks ;;
         porcelain) porcelain ;;
         gui) exec python3 "$LH_ROOT/gui/linux_helpers_gui.py" ;;
         all)

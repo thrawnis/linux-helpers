@@ -74,6 +74,12 @@ to your next install.
 | Trash on desktop | yes | needs DING extension | yes |
 | Ask before trash/delete | yes | no setting | yes |
 
+## What is already done
+
+A ✓ marks steps that are already in place, in the GUI, the terminal menu and
+`--list`. It is checked for your own account (not other users), updates after
+each run, and reflects the values this tool would set. Tools have no ✓.
+
 ## Logs
 
 Every run, dry runs included, writes `linux-helpers-DATE-TIME.log` in the

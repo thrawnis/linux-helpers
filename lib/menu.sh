@@ -6,7 +6,7 @@ PROFILE_DEFAULT_REL=.config/linux-helpers/profile
 run_menu() {
     [[ -t 0 && -t 1 ]] || die "Not a terminal. Use --run, --profile or --gui."
     local n=${#TASK_IDS[@]} cur=0 top=0 i id key rest msg="" tool
-    local -a sel=() why=() items=()
+    local -a sel=() why=() items=() already=()
     # Checklist first, then the one-off tools.
     for tool in 0 1; do
         for id in "${TASK_IDS[@]}"; do
@@ -16,6 +16,12 @@ run_menu() {
     for ((i = 0; i < n; i++)); do
         sel[i]=0
         why[i]=$(task_unavailable "${items[i]}")
+    done
+    echo "Checking what is already set up..."
+    load_installed
+    for ((i = 0; i < n; i++)); do
+        already[i]=" "
+        task_done "${items[i]}" && already[i]="✓"
     done
     local profile="$TARGET_HOME/$PROFILE_DEFAULT_REL"
     trap 'tput cnorm 2>/dev/null' EXIT
@@ -32,7 +38,7 @@ run_menu() {
         printf '\033[H\033[2J'
         printf 'Linux Helpers: %s, desktop: %s%s\n' "$DISTRO_NAME" "$DESKTOP" "$( ((LH_DRY)) && echo '  [DRY RUN]')"
         printf 'space toggle  a all/none  c category  d dry-run  s save  l load  q quit\n'
-        printf 'enter: run the ticked items, or the tool [>] under the cursor\n\n'
+        printf 'enter: run ticked items, or the tool [>] under the cursor.  ✓ = already set up\n\n'
         for ((i = top; i < n && i < top + height; i++)); do
             id=${items[i]}
             local mark=" " ptr=" " extra=""
@@ -40,7 +46,7 @@ run_menu() {
             ((TASK_TOOL[$id])) && mark='>'
             ((i == cur)) && ptr=">"
             [[ -n ${why[i]} ]] && mark=- extra=" (${why[i]})"
-            printf '%s [%s] %-12.12s %s%s\n' "$ptr" "$mark" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "$extra"
+            printf '%s [%s] %s %-12.12s %s%s\n' "$ptr" "$mark" "${already[i]}" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "$extra"
         done
         printf '\n%d selected (%d/%d) %s\n' "$count" $((cur + 1)) "$n" "$msg"
         msg=""

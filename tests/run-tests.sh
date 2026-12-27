@@ -130,4 +130,11 @@ check "log has the totals" grep -q 'Requested: 4, completed: 1, failed: 2' "$log
 report_run "good nope"
 check "errors still produce a report" bash -c "grep -q 'not run *good task' '$T'/logs/*.log && grep -q 'Unknown task: nope' '$T'/logs/*.log"
 
+# "Already set up" marks, against a scratch system folder.
+mkdir -p "$T/st/etc/ufw" "$T/st/etc/udev/rules.d"
+state() { LH_SYSROOT="$T/st" "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$1" '$2 == id {print $7}'; }
+check "not marked before it is set up" test -z "$(state firewall)$(state usb-wake)"
+echo ENABLED=yes >"$T/st/etc/ufw/ufw.conf"; touch "$T/st/etc/udev/rules.d/90-linux-helpers-usb-wake.rules"
+check "marked once set up" test "$(state firewall)$(state usb-wake)" = donedone
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

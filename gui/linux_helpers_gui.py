@@ -27,7 +27,7 @@ def query():
         if kind == "SYSTEM":
             system = dict(zip(("name", "family", "desktop"), fields))
         elif kind == "TASK":
-            tasks.append(dict(zip(("id", "category", "title", "bulk", "why"), fields)))
+            tasks.append(dict(zip(("id", "category", "title", "bulk", "why", "state"), fields)))
         elif kind == "TOOL":
             tools.append(dict(zip(("id", "title", "root", "why"), fields)))
     return system, tasks, tools
@@ -47,6 +47,9 @@ class Window(Gtk.Window):
         header.set_markup("<b>{}</b>  ·  desktop: {}".format(
             GLib.markup_escape_text(self.system["name"]), GLib.markup_escape_text(self.system["desktop"])))
         root.pack_start(header, False, False, 0)
+        legend = Gtk.Label(xalign=0)
+        legend.set_markup('<span foreground="#2e7d32">✓</span>  already set up')
+        root.pack_start(legend, False, False, 0)
 
         frame = Gtk.Frame(label="Tools (run straight away)")
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=5,
@@ -82,11 +85,12 @@ class Window(Gtk.Window):
                 label = Gtk.Label(xalign=0, margin_top=8)
                 label.set_markup("<b>{}</b>".format(GLib.markup_escape_text(category)))
                 listing.pack_start(label, False, False, 0)
-            text = task["title"] + (f"  ({task['why']})" if task["why"] else "")
-            check = Gtk.CheckButton(label=text, margin_start=12)
+            check = Gtk.CheckButton(margin_start=12)
+            check.add(Gtk.Label(xalign=0))
             check.set_sensitive(not task["why"])
             listing.pack_start(check, False, False, 0)
             self.checks[task["id"]] = check
+            self.mark(task)
         scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
         scroll.add(listing)
 
@@ -110,6 +114,26 @@ class Window(Gtk.Window):
         bottom.pack_end(self.run_button, False, False, 0)
         root.pack_start(bottom, False, False, 0)
         self.connect("delete-event", self.on_close)
+
+    def mark(self, task):
+        """Label a checkbox, with a tick if that step is already in place."""
+        check = self.checks[task["id"]]
+        text = GLib.markup_escape_text(task["title"] + (f"  ({task['why']})" if task["why"] else ""))
+        done = task.get("state") == "done"
+        if done:
+            text += '  <span foreground="#2e7d32"><b>✓</b></span>'
+        check.get_child().set_markup(text)
+        check.set_tooltip_text("Already set up" if done else None)
+
+    def refresh(self):
+        """Re-check in the background, so the window stays responsive."""
+        def work():
+            try:
+                tasks = query()[1]
+            except (OSError, subprocess.CalledProcessError):
+                return
+            GLib.idle_add(lambda: [self.mark(t) for t in tasks if t["id"] in self.checks] and False)
+        threading.Thread(target=work, daemon=True).start()
 
     def selected(self):
         return [i for i, c in self.checks.items() if c.get_active() and c.get_sensitive()]
@@ -198,6 +222,7 @@ class Window(Gtk.Window):
             self.append("Authorization was cancelled or failed.\n")
         self.proc = None
         self.set_busy(False)
+        self.refresh()
 
     def prompt(self, proc, kind, prompt, default):
         dialog = Gtk.Dialog(title="Linux Helpers", transient_for=self, modal=True)
