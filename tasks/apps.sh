@@ -15,6 +15,9 @@ task app-minecraft "Apps" "Minecraft Java launcher (Flatpak)" pkg
 task app-plex "Apps" "Plex desktop client (Flatpak)" pkg
 task app-snapmaker "Apps" "Snapmaker Orca (official GitHub release)" pkg
 task app-synology "Apps" "Synology Drive Client (Flatpak)" pkg
+task app-discord "Apps" "Discord (Flatpak)" pkg
+task app-steam "Apps" "Steam (Flatpak)" pkg
+task app-vlc "Apps" "VLC media player" pkg
 task app-vscode "Apps" "Visual Studio Code" pkg
 
 # Some Arch-based distros (CachyOS, EndeavourOS) ship AUR-style packages.
@@ -199,4 +202,13 @@ DESKTOP
 
 task_drive_tools() {
     pkg_install gparted gnome-disk-utility smartmontools ncdu exfatprogs "$(pkg_pick ntfs-3g ntfs-3g ntfs-3g ntfs-3g)" dosfstools
+}
+
+task_app_discord() { flatpak_install com.discordapp.Discord; }
+task_app_steam() { flatpak_install com.valvesoftware.Steam; }
+task_app_vlc() {
+    pkg_refresh
+    pkg_install vlc
+    # Arch split VLC's plugins into separate packages.
+    if [[ $DISTRO_FAMILY == arch ]] && pkg_exists vlc-plugins-all; then pkg_install vlc-plugins-all; fi
 }

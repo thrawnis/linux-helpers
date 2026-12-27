@@ -17,7 +17,7 @@ source "$LH_ROOT/lib/descriptions.sh"
 
 # Registration order is run order (hibernation before the settings that use it,
 # SSH before the firewall, and so on).
-for f in system power desktop shortcuts hardware apps shares; do
+for f in protect system power desktop shortcuts hardware media apps shares transfer; do
     source "$LH_ROOT/tasks/$f.sh"
 done
 

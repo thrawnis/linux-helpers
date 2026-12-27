@@ -17,23 +17,28 @@ _share_reload() {
 
 share_add() {
     local type name source point opts user pass domain="" owner uid gid cred
-    choose "Share type" "SMB/CIFS (Windows, NAS)" "NFS" || return 0
-    [[ $REPLY == NFS ]] && type=nfs || type=cifs
+    # P_* are suggestions from an imported setup file.
+    if [[ -n ${P_TYPE:-} ]]; then
+        type=$P_TYPE
+    else
+        choose "Share type" "SMB/CIFS (Windows, NAS)" "NFS" || return 0
+        [[ $REPLY == NFS ]] && type=nfs || type=cifs
+    fi
 
-    ask "Short name for this share (e.g. media)" || return 0
+    ask "Short name for this share (e.g. media)" "${P_NAME:-}" || return 0
     name=$REPLY
     [[ $name =~ ^[A-Za-z0-9_-]+$ ]] || { warn "Use letters, digits, - and _ only"; return 1; }
     share_names | grep -qx "$name" && { warn "'$name' already exists"; return 1; }
 
     if [[ $type == nfs ]]; then
-        ask "Server path (e.g. nas.local:/volume1/media)" || return 0
+        ask "Server path (e.g. nas.local:/volume1/media)" "${P_SOURCE:-}" || return 0
         [[ $REPLY == *:/* ]] || { warn "Expected server:/path"; return 1; }
     else
-        ask "Share path (e.g. //nas.local/media)" || return 0
+        ask "Share path (e.g. //nas.local/media)" "${P_SOURCE:-}" || return 0
         [[ $REPLY == //*/* ]] || { warn "Expected //server/share"; return 1; }
     fi
     source=$REPLY
-    ask "Mount at" "/mnt/$name" || return 0
+    ask "Mount at" "${P_POINT:-/mnt/$name}" || return 0
     point=$REPLY
     [[ $point == /* && $point != / ]] || { warn "Need an absolute folder path"; return 1; }
     awk -v p="$(fstab_esc "$point")" '$1 !~ /^#/ && $2 == p {f = 1} END {exit !f}' "$LH_SYSROOT/etc/fstab" &&
@@ -42,7 +47,7 @@ share_add() {
     # automount: mounts on first use and never stalls boot if the server is off.
     # x-gvfs-hide: keeps it off the desktop.
     opts="_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=15,x-gvfs-hide"
-    ask "Read-only? (y/n)" n || return 0
+    ask "Read-only? (y/n)" "${P_RO:-n}" || return 0
     [[ $REPLY == [yY]* ]] && opts+=",ro" || opts+=",rw"
 
     if [[ $type == nfs ]]; then

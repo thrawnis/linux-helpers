@@ -198,4 +198,26 @@ if ((EUID != 0)); then
     check "no viewer without a desktop" test -z "$(opened LH_X=1)"
 fi
 
+# A setup file carries choices to another machine, and only known ones.
+mkdir -p "$T/ex/.config/linux-helpers"
+printf 'numlock\napp-vlc\n' >"$T/ex/.config/linux-helpers/profile"
+printf 'CLOCK_FORMAT=%%H\n' >"$T/ex/.config/linux-helpers/config"
+# shellcheck disable=SC1090,SC2034
+in_ex() {   # HOME ANSWER TASK: run one tool with a fake home folder
+    ( LH_ROOT=$ROOT; LH_DRY=0 LH_GUI=0 LH_SYSROOT="$T/st"
+      for f in common pkg menu status; do source "$ROOT/lib/$f.sh"; done
+      for f in protect shares transfer media apps system; do source "$ROOT/tasks/$f.sh"; done
+      DISTRO_FAMILY=debian DISTRO_ID=ubuntu DESKTOP=none TARGET_USER=$(id -un) TARGET_HOME=$1
+      ask() { REPLY=$2; }; confirm() { return 1; }; "$3" ) >/dev/null 2>&1
+}
+mkdir -p "$T/im"
+in_ex "$T/ex" "" task_export_setup
+check "export lists the saved selection" grep -qx app-vlc "$T/ex/linux-helpers-setup.txt"
+cp "$T/ex/linux-helpers-setup.txt" "$T/im/"
+sed -i 's/^app-vlc$/app-vlc\nnot-a-task\nupdate/' "$T/im/linux-helpers-setup.txt"
+in_ex "$T/im" "" task_import_setup
+check "import restores the selection" grep -qx app-vlc "$T/im/.config/linux-helpers/profile"
+check "import ignores unknown items and tools" test -z "$(grep -xE 'not-a-task|update' "$T/im/.config/linux-helpers/profile")"
+check "import restores settings" grep -qx 'CLOCK_FORMAT=%H' "$T/im/.config/linux-helpers/config"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

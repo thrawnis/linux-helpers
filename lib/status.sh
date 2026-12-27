@@ -260,6 +260,37 @@ check_web_search() {
 check_flatpak_menu() {
     [[ -x $LH_SYSROOT$_FLATPAK_SYNC ]] && systemctl is-enabled --quiet linux-helpers-flatpak-menu.path
 }
+# --- protection, media and extra apps ---------------------------------------
+
+check_snapshots() {
+    _snapper_ready || _file_has "$_TS_CONFIG" '"schedule_(weekly|daily|monthly)" *: *"true"'
+}
+check_auto_updates() {
+    if [[ $DISTRO_ID == linuxmint ]]; then
+        [[ -e $LH_SYSROOT/var/lib/linuxmint/mintupdate-automatic-upgrades-enabled ]]
+    else
+        _file_has /etc/apt/apt.conf.d/20auto-upgrades 'Unattended-Upgrade "1"'
+    fi
+}
+check_codecs() {
+    _pkg mint-meta-codecs || _pkg gstreamer1.0-libav gstreamer1.0-plugins-ugly ||
+        _pkg gst-libav gst-plugins-ugly
+}
+check_nvidia() { _has_nvidia && [[ -d $LH_SYSROOT/sys/module/nvidia ]]; }
+check_printing() { _pkg cups && systemctl is-enabled --quiet cups; }
+check_night_light() {
+    case $DESKTOP in
+        cinnamon) _gs_is org.cinnamon.settings-daemon.plugins.color night-light-enabled true ;;
+        gnome) _gs_is org.gnome.settings-daemon.plugins.color night-light-enabled true ;;
+        kde) _k_is kwinrc NightColor Active true ;;
+    esac
+}
+check_app_vlc() { _pkg vlc || _flatpak org.videolan.VLC || _menu '^(vlc|org\.videolan\.vlc|vlc_vlc)\.desktop$'; }
+check_app_steam() {
+    _flatpak com.valvesoftware.Steam || _pkg steam || _pkg steam-installer || _menu '^(steam|steam_steam)\.desktop$'
+}
+check_app_discord() { _flatpak com.discordapp.Discord || _pkg discord || _menu '^(discord|discord_discord)\.desktop$'; }
+
 check_flatpak_mnt() {
     _file_has /var/lib/flatpak/overrides/global '^filesystems=(.*;)?/mnt(;|$)'
 }

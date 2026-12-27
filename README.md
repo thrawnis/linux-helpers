@@ -90,6 +90,21 @@ to your next install.
   (GNOME Files), and adds *Create Shortcut* to Dolphin. A shortcut is a
   symbolic link: move it anywhere, but it breaks if the original is moved.
 
+## Moving to another distro
+
+**Export my setup to a file** writes your saved selection, everything detected
+as already set up, your settings file and the list of network shares to
+`~/linux-helpers-setup.txt`. Share passwords are never included. On the new
+install, copy the file over, choose **Import a setup file**, then **Load
+selection**, review and run.
+
+## Snapshots, drivers and other extras
+
+- *Set up system snapshots* keeps three weekly Timeshift snapshots on the system
+  drive (an existing Timeshift or Snapper setup is left alone).
+- *Install the NVIDIA driver* and *Install updates automatically* are never
+  ticked by **Select all**.
+
 ## Updates
 
 When you open the menu or the GUI, the tool checks the repository it was cloned
