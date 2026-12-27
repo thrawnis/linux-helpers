@@ -5,14 +5,11 @@ PROFILE_DEFAULT_REL=.config/linux-helpers/profile
 
 run_menu() {
     [[ -t 0 && -t 1 ]] || die "Not a terminal. Use --run, --profile or --gui."
-    local n=${#TASK_IDS[@]} cur=0 top=0 i id key rest msg="" tool
+    local n=${#TASK_IDS[@]} cur=0 top=0 i id key rest msg=""
     local -a sel=() why=() items=() already=()
     # Checklist first, then the one-off tools.
-    for tool in 0 1; do
-        for id in "${TASK_IDS[@]}"; do
-            [[ ${TASK_TOOL[$id]} == "$tool" ]] && items+=("$id")
-        done
-    done
+    mapfile -t items < <(display_order)
+    for id in "${TASK_IDS[@]}"; do ((TASK_TOOL[$id])) && items+=("$id"); done
     for ((i = 0; i < n; i++)); do
         sel[i]=0
         why[i]=$(task_unavailable "${items[i]}")

@@ -40,9 +40,10 @@ USAGE
 list_tasks() {
     local id last="" mark
     load_installed
-    local tool
-    for tool in 0 1; do for id in "${TASK_IDS[@]}"; do
-        [[ ${TASK_TOOL[$id]} == "$tool" ]] || continue
+    local ids=()
+    mapfile -t ids < <(display_order)
+    for id in "${TASK_IDS[@]}"; do ((TASK_TOOL[$id])) && ids+=("$id"); done
+    for id in "${ids[@]}"; do
         if [[ ${TASK_CAT[$id]} != "$last" ]]; then
             last=${TASK_CAT[$id]}
             printf '\n%s\n' "$last"
@@ -52,14 +53,17 @@ list_tasks() {
         mark=" "
         task_done "$id" && mark="✓"
         printf '%s %-22s %s%s\n' "$mark" "$id" "${TASK_TITLE[$id]}" "${reason:+  [not available: $reason]}"
-    done; done
+    done
 }
 
 porcelain() {
     local id reason state
     load_installed
     printf 'SYSTEM\t%s\t%s\t%s\n' "$DISTRO_NAME" "$DISTRO_FAMILY" "$DESKTOP"
-    for id in "${TASK_IDS[@]}"; do
+    local ids=()
+    mapfile -t ids < <(display_order)
+    for id in "${TASK_IDS[@]}"; do ((TASK_TOOL[$id])) && ids+=("$id"); done
+    for id in "${ids[@]}"; do
         reason=$(task_unavailable "$id")
         if ((TASK_TOOL[$id])); then
             printf 'TOOL\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_TITLE[$id]}" "${TASK_ROOT[$id]}" "$reason" "${TASK_ABOUT[$id]:-}"

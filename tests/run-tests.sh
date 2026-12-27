@@ -166,8 +166,15 @@ mkdir "$T/files"; echo hi >"$T/files/my doc"
 sh "$ROOT/lib/make-shortcut" "$T/files/my doc"; sh "$ROOT/lib/make-shortcut" "$T/files/my doc"
 check "shortcuts never overwrite each other" test "$(cat "$T/files/my doc - shortcut 2")" = hi
 
-apps() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' '$1 == "TASK" && $3 == "Apps" {print $4}'; }
-check "apps are listed alphabetically" test "$(apps)" = "$(apps | LC_ALL=C sort -f)"
+titles() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' '$1 == "TASK" {print $3 "\t" $4}'; }
+sorted_within_sections() {
+    local section
+    while read -r section; do
+        diff <(titles | awk -F'\t' -v s="$section" '$1 == s {print $2}') \
+             <(titles | awk -F'\t' -v s="$section" '$1 == s {print $2}' | LC_ALL=C sort -f) || return 1
+    done < <(titles | cut -f1 | uniq)
+}
+check "every section is alphabetical" sorted_within_sections
 
 missing=$("$ROOT/linux-helpers" --porcelain | awk -F'\t' '($1 == "TASK" && $8 == "") || ($1 == "TOOL" && $6 == "") {print $2}')
 check "every item has a description" test -z "$missing"

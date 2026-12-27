@@ -38,6 +38,20 @@ tool() {
     TASK_ROOT[$1]=${4:-1}
 }
 
+# Checklist IDs as shown on screen: sections in the order they were registered,
+# titles alphabetical inside each. Run order stays the registration order,
+# because some steps depend on earlier ones.
+display_order() {
+    local id cat i=0
+    local -A rank=()
+    for id in "${TASK_IDS[@]}"; do
+        ((TASK_TOOL[$id])) && continue
+        cat=${TASK_CAT[$id]}
+        [[ -n ${rank[$cat]:-} ]] || rank[$cat]=$((++i))
+        printf '%02d\t%s\t%s\n' "${rank[$cat]}" "${TASK_TITLE[$id]}" "$id"
+    done | LC_ALL=C sort -t $'\t' -k1,1 -k2,2f | cut -f3
+}
+
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 info() { printf '  %s\n' "$*"; }
 warn() { printf '  ! %s\n' "$*"; }
