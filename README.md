@@ -1,0 +1,108 @@
+# linux-helpers
+
+Tick the things you want, and it sets up a fresh Linux install for you.
+Made for distro hopping: save your selection once and reload it next time.
+
+**Targets:** Debian family (Debian, Ubuntu, Mint) and Arch family (Arch, CachyOS).
+Fedora and openSUSE package names are included but are the least certain.
+
+## Get it
+
+```bash
+git clone https://github.com/thrawnis/linux-helpers.git
+```
+
+```bash
+cd linux-helpers
+```
+
+## Use it
+
+Terminal checklist (works on a bare install, needs only Bash):
+
+```bash
+./linux-helpers
+```
+
+Desktop window:
+
+```bash
+./linux-helpers --gui
+```
+
+To add it to your applications menu:
+
+```bash
+./linux-helpers --install-launcher
+```
+
+Preview without changing anything:
+
+```bash
+./linux-helpers --dry-run
+```
+
+Everything starts unticked. "Select all" leaves off the risky tasks and the
+ones that ask you questions (root SSH, hibernation, power button behaviour,
+computer name, time zone, network shares).
+
+Run it as your normal user, not with `sudo`; it asks for your password when needed.
+
+| Option | Does |
+| --- | --- |
+| `--list` | show every task ID and whether it applies here |
+| `--run panel-clock,win-l` | run just those |
+| `--profile FILE` | run the IDs listed in a file |
+| `--all` | run everything that is safe to bulk-select |
+
+"Save selection" writes to `~/.config/linux-helpers/profile`. Copy that file
+to your next install.
+
+## Change the defaults
+
+Create `~/.config/linux-helpers/config` with any of these:
+
+```ini
+CLOCK_FORMAT=%a %Y-%m-%d %l:%M %p
+CLOCK_TOOLTIP_FORMAT=%A, %Y-%m-%d %l:%M %p
+LOCK_TIME_FORMAT=%l:%M %p
+LOCK_DATE_FORMAT=%A, %d %b %Y
+SCREEN_OFF_BATTERY_MIN=5
+SCREEN_OFF_AC_MIN=7
+THUMBNAIL_LIMIT_BYTES=1073741824
+THUMBNAIL_THREADS=4
+```
+
+## Good to know
+
+- **Desktop tweaks are Cinnamon only** for now. On KDE (the CachyOS default)
+  or GNOME they show as unavailable. System, hardware, app and share tasks
+  still work.
+- **"All users"** means every existing login account, plus the default for new ones.
+- **Backups:** changed system files are copied to `/var/backups/linux-helpers/`,
+  and each user's desktop settings to `~/.local/state/linux-helpers/`.
+  There is no automatic undo. To restore desktop settings:
+  `dconf load / < ~/.local/state/linux-helpers/dconf-backup-DATE.ini`
+- **Arch / CachyOS:** tick "Update all system packages" before installing apps,
+  so the package lists are current.
+- **Hibernation** depends on your hardware and boot loader. It will not work
+  with Secure Boot on. Test it with nothing unsaved open.
+- **Minecraft Bedrock** has no official Linux version; this installs an
+  unofficial launcher that needs the Android version of the game.
+
+## Add your own task
+
+In any file under `tasks/`:
+
+```bash
+task my-thing "Apps" "What the checkbox says"
+task_my_thing() { pkg_install cowsay; }
+```
+
+## Tests
+
+```bash
+tests/run-tests.sh
+```
+
+This uses a temporary directory and stand-in commands, so it changes nothing.

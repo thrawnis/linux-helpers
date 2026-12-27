@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Desktop front end. All real work is done by the linux-helpers script."""
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk, Pango
+except (ImportError, ValueError):
+    sys.exit("The GUI needs PyGObject and GTK 3. Debian/Mint: sudo apt install python3-gi gir1.2-gtk-3.0\n"
+             "Arch: sudo pacman -S python-gobject gtk3")
+
+SCRIPT = str(Path(__file__).resolve().parent.parent / "linux-helpers")
+PROFILE = Path.home() / ".config/linux-helpers/profile"
+
+
+def query():
+    out = subprocess.run([SCRIPT, "--porcelain"], capture_output=True, text=True, check=True).stdout
+    system, tasks = None, []
+    for line in out.splitlines():
+        kind, *fields = line.split("\t")
+        if kind == "SYSTEM":
+            system = dict(zip(("name", "family", "desktop"), fields))
+        elif kind == "TASK":
+            tasks.append(dict(zip(("id", "category", "title", "bulk", "why"), fields)))
+    return system, tasks
+
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Linux Helpers")
+        self.set_default_size(760, 720)
+        self.system, self.tasks = query()
+        self.checks = {}
+        self.proc = None
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        self.add(root)
+        header = Gtk.Label(xalign=0)
+        header.set_markup("<b>{}</b>  ·  desktop: {}".format(
+            GLib.markup_escape_text(self.system["name"]), GLib.markup_escape_text(self.system["desktop"])))
+        root.pack_start(header, False, False, 0)
+
+        bar = Gtk.Box(spacing=6)
+        for label, handler in (("Select all", lambda *_: self.set_all(True)),
+                               ("Select none", lambda *_: self.set_all(False)),
+                               ("Save selection", self.save), ("Load selection", self.load)):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", handler)
+            bar.pack_start(button, False, False, 0)
+        root.pack_start(bar, False, False, 0)
+
+        listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=8)
+        category = None
+        for task in self.tasks:
+            if task["category"] != category:
+                category = task["category"]
+                label = Gtk.Label(xalign=0, margin_top=8)
+                label.set_markup("<b>{}</b>".format(GLib.markup_escape_text(category)))
+                listing.pack_start(label, False, False, 0)
+            text = task["title"] + (f"  ({task['why']})" if task["why"] else "")
+            check = Gtk.CheckButton(label=text, margin_start=12)
+            check.set_sensitive(not task["why"])
+            listing.pack_start(check, False, False, 0)
+            self.checks[task["id"]] = check
+        scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
+        scroll.add(listing)
+
+        self.log = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.log.override_font(Pango.FontDescription("monospace 9"))
+        log_scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
+        log_scroll.add(self.log)
+
+        pane = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+        pane.pack1(scroll, True, False)
+        pane.pack2(log_scroll, False, False)
+        pane.set_position(430)
+        root.pack_start(pane, True, True, 0)
+
+        bottom = Gtk.Box(spacing=8)
+        self.dry = Gtk.CheckButton(label="Dry run (show changes only)")
+        self.run_button = Gtk.Button(label="Run selected")
+        self.run_button.get_style_context().add_class("suggested-action")
+        self.run_button.connect("clicked", self.run)
+        bottom.pack_start(self.dry, False, False, 0)
+        bottom.pack_end(self.run_button, False, False, 0)
+        root.pack_start(bottom, False, False, 0)
+        self.connect("delete-event", self.on_close)
+
+    def selected(self):
+        return [i for i, c in self.checks.items() if c.get_active() and c.get_sensitive()]
+
+    def set_all(self, state):
+        for task in self.tasks:
+            check = self.checks[task["id"]]
+            if not task["why"]:
+                check.set_active(state and task["bulk"] == "1")
+
+    def save(self, *_):
+        PROFILE.parent.mkdir(parents=True, exist_ok=True)
+        PROFILE.write_text("".join(i + "\n" for i in self.selected()))
+        self.append(f"Saved selection to {PROFILE}\n")
+
+    def load(self, *_):
+        if not PROFILE.exists():
+            self.append(f"No saved selection at {PROFILE}\n")
+            return
+        wanted = set(PROFILE.read_text().split())
+        for ident, check in self.checks.items():
+            check.set_active(ident in wanted and check.get_sensitive())
+        self.append(f"Loaded {PROFILE}\n")
+
+    def append(self, text):
+        buf = self.log.get_buffer()
+        buf.insert(buf.get_end_iter(), text)
+        self.log.scroll_to_mark(buf.create_mark(None, buf.get_end_iter(), False), 0, False, 0, 0)
+
+    def command(self, ids, dry):
+        env = ["LH_GUI=1", f"LH_DESKTOP={self.system['desktop']}"]
+        cmd = ["env", *env, SCRIPT, "--run", ",".join(ids)]
+        if dry:
+            return cmd + ["--dry-run"]
+        if os.geteuid() != 0:
+            if not shutil.which("pkexec"):
+                return None
+            cmd.insert(0, "pkexec")  # one graphical password prompt for the run
+        return cmd
+
+    def run(self, *_):
+        ids = self.selected()
+        if not ids:
+            self.append("Nothing selected.\n")
+            return
+        cmd = self.command(ids, self.dry.get_active())
+        if cmd is None:
+            self.append("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.\n")
+            return
+        self.run_button.set_sensitive(False)
+        self.log.get_buffer().set_text("")
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
+        threading.Thread(target=self.reader, args=(self.proc,), daemon=True).start()
+
+    def reader(self, proc):
+        for line in proc.stdout:
+            if line.startswith("\x1eASK\t"):
+                _, kind, prompt, default = line.rstrip("\n").split("\t", 3)
+                GLib.idle_add(self.prompt, proc, kind, prompt, default)
+            else:
+                GLib.idle_add(self.append, line)
+        GLib.idle_add(self.finished, proc.wait())
+
+    def finished(self, code):
+        if code in (126, 127):
+            self.append("Authorization was cancelled or failed.\n")
+        self.proc = None
+        self.run_button.set_sensitive(True)
+
+    def prompt(self, proc, kind, prompt, default):
+        dialog = Gtk.Dialog(title="Linux Helpers", transient_for=self, modal=True)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL)
+        if kind == "confirm":
+            dialog.add_buttons("No", Gtk.ResponseType.NO, "Yes", Gtk.ResponseType.YES)
+        else:
+            dialog.add_buttons("OK", Gtk.ResponseType.OK)
+            dialog.set_default_response(Gtk.ResponseType.OK)
+        area = dialog.get_content_area()
+        area.set_property("margin", 12)
+        area.set_spacing(8)
+        area.add(Gtk.Label(label=prompt, xalign=0, wrap=True))
+        widget = None
+        if kind in ("input", "password"):
+            widget = Gtk.Entry(text=default, activates_default=True, visibility=kind == "input")
+        elif kind == "choose":
+            widget = Gtk.ComboBoxText()
+            for option in default.split("|"):
+                widget.append_text(option)
+            widget.set_active(0)
+        if widget:
+            area.add(widget)
+        dialog.show_all()
+        response = dialog.run()
+        answer = "\x18"  # cancelled
+        if response == Gtk.ResponseType.YES:
+            answer = "y"
+        elif response == Gtk.ResponseType.NO:
+            answer = "n"
+        elif response == Gtk.ResponseType.OK:
+            answer = widget.get_active_text() if kind == "choose" else widget.get_text()
+        dialog.destroy()
+        try:
+            proc.stdin.write(answer.replace("\n", " ") + "\n")
+            proc.stdin.flush()
+        except (BrokenPipeError, ValueError):
+            pass
+
+    def on_close(self, *_):
+        if self.proc:
+            self.append("A run is in progress; wait for it to finish before closing.\n")
+            return True
+        Gtk.main_quit()
+        return False
+
+
+if __name__ == "__main__":
+    window = Window()
+    window.show_all()
+    Gtk.main()

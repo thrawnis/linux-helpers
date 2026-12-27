@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Safe to run anywhere: everything happens in a temporary directory with
+# stand-in commands. Nothing on the machine is changed.
+set -uo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+fails=0
+check() { if "${@:2}" >/dev/null 2>&1; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
+
+# distro detection
+for d in debian:debian linuxmint:debian arch:arch cachyos:arch fedora:fedora; do
+    like=""; [[ ${d%:*} == cachyos ]] && like=arch; [[ ${d%:*} == linuxmint ]] && like="ubuntu debian"
+    printf 'ID=%s\nID_LIKE="%s"\n' "${d%:*}" "$like" >"$T/os"
+    out=$(LH_OS_RELEASE="$T/os" "$ROOT/linux-helpers" --porcelain | head -1 | cut -f3)
+    check "detects ${d%:*} as ${d#*:}" test "$out" = "${d#*:}"
+done
+
+check "conflicting power tasks are refused" bash -c \
+    "! '$ROOT/linux-helpers' --dry-run --run power-button-off,power-button-hibernate"
+check "unknown task is refused" bash -c "! '$ROOT/linux-helpers' --dry-run --run nope"
+
+# Stand-ins: sudo runs the command unprivileged; system commands only log.
+mkdir -p "$T/bin" "$T/sys/etc/default"
+printf '#!/bin/sh\n[ "$1" = -v ] && exit 0\n[ "$1" = -n ] && exit 0\nexec "$@"\n' >"$T/bin/sudo"
+for c in systemctl mount umount apt-get apt-cache update-grub update-initramfs sdboot-manage limine-mkinitcpio; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$c" "$T" >"$T/bin/$c"
+done
+chmod +x "$T/bin/"*
+echo "UUID=abc / ext4 defaults 0 1" >"$T/sys/etc/fstab"
+
+gui() { PATH="$T/bin:$PATH" LH_SYSROOT="$T/sys" LH_GUI=1 "$ROOT/linux-helpers" --run "$1"; }
+
+# Add an SMB share with a space in its path, answering prompts as the GUI would.
+printf '%s\n' Add "SMB/CIFS (Windows, NAS)" media "//nas/My Media" /mnt/media n "$(id -un)" bob 'p@ss word' '' Finish |
+    gui shares >"$T/out" 2>&1
+check "share is written to fstab with escaped space" grep -qF '//nas/My\040Media /mnt/media cifs ' "$T/sys/etc/fstab"
+check "password is kept out of fstab" bash -c "! grep -q 'p@ss' '$T/sys/etc/fstab'"
+check "credentials file is private" test "$(stat -c %a "$T/sys/etc/linux-helpers/credentials/media" 2>/dev/null)" = 600
+printf '%s\n' Remove media y Finish | gui shares >"$T/out" 2>&1
+check "share removal restores fstab" test "$(cat "$T/sys/etc/fstab")" = "UUID=abc / ext4 defaults 0 1"
+
+# Kernel options for hibernation on each supported boot loader.
+resume_test() {
+    PATH="$T/bin:$PATH" LH_SYSROOT="$T/sys" bash -c '
+        LH_ROOT=$1
+        source "$1/lib/common.sh"; source "$1/lib/pkg.sh"; source "$1/tasks/power.sh"
+        _set_resume_args "resume=UUID=new resume_offset=42"' _ "$ROOT"
+}
+echo 'GRUB_CMDLINE_LINUX_DEFAULT="quiet resume=UUID=old splash"' >"$T/sys/etc/default/grub"
+resume_test >/dev/null 2>&1
+check "GRUB options replaced" grep -qxF 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash resume=UUID=new resume_offset=42"' "$T/sys/etc/default/grub"
+echo 'LINUX_OPTIONS="quiet"' >"$T/sys/etc/sdboot-manage.conf"
+resume_test >/dev/null 2>&1
+check "sdboot-manage options added" grep -qxF 'LINUX_OPTIONS="quiet resume=UUID=new resume_offset=42"' "$T/sys/etc/sdboot-manage.conf"
+echo 'KERNEL_CMDLINE[default]+="quiet"' >"$T/sys/etc/default/limine"
+resume_test >/dev/null 2>&1; resume_test >/dev/null 2>&1
+check "Limine options added once" test "$(grep -c resume=UUID=new "$T/sys/etc/default/limine")" = 1
+
+# Wi-Fi dispatcher logic with a fake nmcli.
+sed -n "/<<'SCRIPT'/,/^SCRIPT$/p" "$ROOT/tasks/hardware.sh" | sed '1d;$d' >"$T/wifi.sh"
+wifi_test() {   # wifi_test ETHERNET_STATE
+    printf '#!/bin/sh\ncase "$*" in *device*) echo ethernet:%s;; *) echo "$3" >"%s/radio";; esac\n' "$1" "$T" >"$T/bin/nmcli"
+    chmod +x "$T/bin/nmcli"
+    PATH="$T/bin:$PATH" sh "$T/wifi.sh" none up
+    cat "$T/radio"
+}
+check "Wi-Fi off when wired" test "$(wifi_test connected)" = off
+check "Wi-Fi on when unplugged" test "$(wifi_test unavailable)" = on
+
+echo; echo "$fails failure(s)"; exit $((fails > 0))

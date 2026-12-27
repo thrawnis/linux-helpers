@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# linux-helpers: pick-and-choose setup tool for a fresh Linux install.
+# shellcheck disable=SC1090,SC1091
+set -uo pipefail
+
+LH_ROOT=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+exec 3>&1   # prompts for the GUI go here, even from inside $(...)
+
+# shellcheck source=lib/common.sh
+source "$LH_ROOT/lib/common.sh"
+source "$LH_ROOT/lib/pkg.sh"
+source "$LH_ROOT/lib/menu.sh"
+
+# Registration order is run order (hibernation before the settings that use it,
+# SSH before the firewall, and so on).
+for f in system power cinnamon hardware apps shares; do
+    source "$LH_ROOT/tasks/$f.sh"
+done
+
+usage() {
+    cat <<USAGE
+Usage: ${0##*/} [options]
+  (no options)        interactive checklist in the terminal
+  --gui               desktop window (needs Python 3 + GTK 3)
+  --list              list every task and whether it applies to this machine
+  --run ID[,ID...]    run specific tasks without the menu
+  --all               run every task that is safe to bulk-select
+  --profile FILE      run the tasks saved in FILE (one ID per line)
+  --dry-run           show what would change, change nothing
+  --install-launcher  add "Linux Helpers" to your applications menu
+  -h, --help          this help
+USAGE
+}
+
+list_tasks() {
+    local id last=""
+    for id in "${TASK_IDS[@]}"; do
+        if [[ ${TASK_CAT[$id]} != "$last" ]]; then
+            last=${TASK_CAT[$id]}
+            printf '\n%s\n' "$last"
+        fi
+        local reason
+        reason=$(task_unavailable "$id")
+        printf '  %-20s %s%s\n' "$id" "${TASK_TITLE[$id]}" "${reason:+  [not available: $reason]}"
+    done
+}
+
+porcelain() {
+    local id reason
+    printf 'SYSTEM\t%s\t%s\t%s\n' "$DISTRO_NAME" "$DISTRO_FAMILY" "$DESKTOP"
+    for id in "${TASK_IDS[@]}"; do
+        reason=$(task_unavailable "$id")
+        printf 'TASK\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason"
+    done
+}
+
+install_launcher() {
+    local dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    mkdir -p "$dir"
+    cat > "$dir/linux-helpers.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Linux Helpers
+Comment=Set up and customize this Linux install
+Exec="$LH_ROOT/linux-helpers" --gui
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;
+DESKTOP
+    echo "Added $dir/linux-helpers.desktop"
+}
+
+main() {
+    local mode=menu selection="" id
+    while (($#)); do
+        case $1 in
+            --gui) mode=gui ;;
+            --list) mode=list ;;
+            --porcelain) mode=porcelain ;;
+            --all) mode=all ;;
+            --run) mode=run; selection=${2:?--run needs task IDs}; shift ;;
+            --profile)
+                mode=run
+                [[ -r ${2:?--profile needs a file} ]] || die "Cannot read profile: $2"
+                selection=$(grep -v '^[[:space:]]*\(#\|$\)' "$2" | paste -sd, -)
+                shift ;;
+            --dry-run) LH_DRY=1 ;;
+            --install-launcher) install_launcher; return ;;
+            -h|--help) usage; return ;;
+            *) usage >&2; return 2 ;;
+        esac
+        shift
+    done
+
+    detect_system
+    load_config
+
+    case $mode in
+        list) echo "Detected: $DISTRO_NAME ($DISTRO_FAMILY family), desktop: $DESKTOP"; list_tasks ;;
+        porcelain) porcelain ;;
+        gui) exec python3 "$LH_ROOT/gui/linux_helpers_gui.py" ;;
+        all)
+            local ids=()
+            for id in "${TASK_IDS[@]}"; do
+                [[ ${TASK_BULK[$id]} == 1 && -z $(task_unavailable "$id") ]] && ids+=("$id")
+            done
+            run_tasks "${ids[@]}" ;;
+        run)
+            local ids=()
+            IFS=, read -ra ids <<<"$selection"
+            run_tasks "${ids[@]}" ;;
+        menu) run_menu ;;
+    esac
+}
+
+main "$@"
