@@ -302,6 +302,7 @@ class Window(Gtk.Window):
         self.card.hide()
         self.states = {}
         self.log_file = None
+        self.restart = None
         self.quiet = ids == ["power-settings"]  # its window opening says enough
         self.dry_run = self.dry.get_active()  # a preview must not untick anything
         self.log.get_buffer().set_text("")
@@ -314,6 +315,8 @@ class Window(Gtk.Window):
             if line.startswith("\x1eRESULT\t"):
                 _, ident, state = line.rstrip("\n").split("\t", 2)
                 GLib.idle_add(self.result, ident, state)
+            elif line.startswith("\x1eREBOOT\t"):
+                self.restart = line.rstrip("\n").split("\t", 1)[1].strip()
             elif line.startswith("\x1eASK\t"):
                 _, kind, prompt, default = line.rstrip("\n").split("\t", 3)
                 GLib.idle_add(self.prompt, proc, kind, prompt, default)
@@ -339,6 +342,32 @@ class Window(Gtk.Window):
             self.announce(style, headline, detail)
         if self.log_file and not self.quiet:
             self.open_log(self.log_file)
+        if self.restart:
+            GLib.timeout_add(800, self.offer_reboot, self.restart)  # after the log window
+
+    def offer_reboot(self, reason):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True,
+                                   message_type=Gtk.MessageType.QUESTION,
+                                   text="Restart now?")
+        dialog.format_secondary_text(f"{reason}\nSave your work first.")
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Restart now", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.set_keep_above(True)
+        dialog.connect("response", self.on_reboot_answer)
+        dialog.show()
+        return False
+
+    def on_reboot_answer(self, dialog, response):
+        dialog.destroy()
+        if response != Gtk.ResponseType.ACCEPT:
+            return
+        try:
+            done = subprocess.run(["systemctl", "reboot"], capture_output=True, text=True)
+            error = done.stderr.strip() if done.returncode else ""
+        except OSError as failure:
+            error = str(failure)
+        if error:
+            self.announce("bad", "Could not restart", error)
 
     def open_log(self, path):
         try:

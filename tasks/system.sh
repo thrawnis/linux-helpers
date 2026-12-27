@@ -93,6 +93,7 @@ task_hostname() {
     else
         { cat "$hosts"; printf '127.0.1.1\t%s\n' "$new"; } | write_file /etc/hosts
     fi
+    needs_reboot "The new computer name shows everywhere after a restart."
     note "Log out or reboot for the new name to show everywhere."
 }
 

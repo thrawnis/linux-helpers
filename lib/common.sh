@@ -72,6 +72,20 @@ note() {
     return 0
 }
 
+# needs_reboot REASON: offer a restart when the run is over.
+needs_reboot() {
+    [[ -n ${LH_STATE:-} ]] && printf '%s\n' "$1" >>"$LH_STATE/reboot"
+    return 0
+}
+
+# The distro's own sign that installed updates are waiting for a restart.
+reboot_pending() {
+    [[ -e $LH_SYSROOT/run/reboot-required || -e $LH_SYSROOT/var/run/reboot-required ]] && return 0
+    # Arch and others: a new kernel removes the running kernel's modules.
+    [[ -d $LH_SYSROOT/usr/lib/modules && ! -d $LH_SYSROOT/usr/lib/modules/$(uname -r) ]] &&
+        ! systemd-detect-virt --container --quiet 2>/dev/null
+}
+
 detect_system() {
     local ID="" ID_LIKE="" PRETTY_NAME=""
     local release=${LH_OS_RELEASE:-/etc/os-release}
@@ -416,6 +430,15 @@ _open_log() {
     "${as[@]}" xdg-open "$LH_LOG" </dev/null >/dev/null 2>&1 8>&- 9>&- &
 }
 
+# _offer_reboot REASON EXIT_CODE
+_offer_reboot() {
+    if ((LH_GUI)); then printf '\036REBOOT\t%s\n' "$1" >&3; return 0; fi
+    [[ -t 0 && $2 != 130 ]] || return 0
+    if confirm "Restart the computer now? Save your work first."; then
+        as_root systemctl reboot
+    fi
+}
+
 _report() {
     local rc=$? id state done_n=0 failed_n=0
     trap - EXIT
@@ -436,6 +459,15 @@ _report() {
         sort -u "$LH_NOTES" | sed 's/^/  - /'
     fi
     ((rc == 0 && failed_n > 0)) && rc=1
+    # Updates may have left a restart waiting, whoever asked for them.
+    if ((!LH_DRY)) && { [[ ${STATUS[update]:-} == completed ]] || ((!PENDING_BEFORE)); } && reboot_pending; then
+        needs_reboot "Installed updates take effect after a restart."
+    fi
+    local restart=""
+    if ((!LH_DRY)) && [[ -s $LH_STATE/reboot ]]; then
+        restart=$(sort -u "$LH_STATE/reboot" | tr '\n' ' ')
+        printf '\nRestart needed: %s\n' "$restart"
+    fi
     if [[ -n $LH_LOG ]]; then
         printf '\nLog file: %s\n' "$LH_LOG"
         # Close our end and let the log catch up before returning.
@@ -443,6 +475,7 @@ _report() {
         wait "$LOGGER" 2>/dev/null
         _open_log
     fi
+    [[ -z $restart ]] || _offer_reboot "$restart" "$rc"
     rm -rf "$LH_STATE"
     exit "$rc"
 }
@@ -464,6 +497,8 @@ run_tasks() (
         [[ -n ${TASK_TITLE[$id]:-} ]] || REQUESTED+=("$id")
     done
 
+    PENDING_BEFORE=0
+    reboot_pending && PENDING_BEFORE=1
     exec 8>&1 9>&2
     if _log_create; then
         exec > >(tee -i >(_log_writer) >&8) 2>&1

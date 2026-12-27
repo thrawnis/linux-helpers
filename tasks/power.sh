@@ -150,6 +150,7 @@ polkit.addRule(function(action, subject) {
 });
 RULES
     as_root systemctl unmask hibernate.target
+    needs_reboot "Hibernation is set up at the next start."
     note "Reboot, then test once with 'systemctl hibernate' while nothing unsaved is open."
 }
 
@@ -179,6 +180,7 @@ _logind() {
             echo "HandleLidSwitchExternalPower=$2"
         fi
     } | write_file /etc/systemd/logind.conf.d/90-linux-helpers.conf
+    needs_reboot "The power button and lid change needs a restart."
     note "Reboot for the power button / lid change to take full effect."
 }
 
