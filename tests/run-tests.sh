@@ -220,4 +220,11 @@ check "import restores the selection" grep -qx app-vlc "$T/im/.config/linux-help
 check "import ignores unknown items and tools" test -z "$(grep -xE 'not-a-task|update' "$T/im/.config/linux-helpers/profile")"
 check "import restores settings" grep -qx 'CLOCK_FORMAT=%H' "$T/im/.config/linux-helpers/config"
 
+# A program holding secret memory is named (it blocks hibernation).
+mkdir -p "$T/sm/proc/42/fd" "$T/sm/proc/43/fd"
+echo bitwarden-app >"$T/sm/proc/42/comm"; echo '7f00-7f01 rw-s 0 00:0f 1 /secretmem (deleted)' >"$T/sm/proc/42/maps"
+echo bash >"$T/sm/proc/43/comm"; echo '7f00-7f01 r-xp 0 00:0f 2 /usr/bin/bash' >"$T/sm/proc/43/maps"
+holders=$( task() { :; }; tool() { :; }; LH_SYSROOT="$T/sm"; source "$ROOT/tasks/power.sh"; _secretmem_users )
+check "names the program blocking hibernation" test "$holders" = bitwarden-app
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

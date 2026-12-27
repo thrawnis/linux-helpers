@@ -16,6 +16,19 @@ task_suspend() {
 
 _swap_on_disk() { swapon --show=NAME,TYPE,SIZE --noheadings --bytes 2>/dev/null | grep -v zram; }
 
+# Names of running programs holding "secret memory" (memfd_secret). While any
+# does, the kernel refuses to hibernate. Password managers are the usual ones.
+_secretmem_users() {
+    local proc="$LH_SYSROOT/proc" path
+    {
+        grep -ls secretmem "$proc"/[0-9]*/maps
+        find "$proc"/[0-9]*/fd -lname '*secretmem*' 2>/dev/null
+    } | while IFS= read -r path; do
+        path=${path#"$proc"/}
+        cat "$proc/${path%%/*}/comm" 2>/dev/null
+    done | sort -u | paste -sd, -
+}
+
 # Sets the kernel command line so the next boot finds the hibernation image.
 _set_resume_args() {
     local args=$1 grub="$LH_SYSROOT/etc/default/grub"
@@ -32,6 +45,7 @@ _set_resume_args() {
     elif [[ -f $sdboot ]] && have sdboot-manage; then
         sed -E '/^LINUX_OPTIONS=/{
             s/ *resume(_offset)?=[^ "]*//g
+            s/ *secretmem\.enable=[^ "]*//g
             s/"$/ '"$args"'"/
         }' "$sdboot" | write_file /etc/sdboot-manage.conf
         grep -q '^LINUX_OPTIONS="' "$sdboot" || { warn "No LINUX_OPTIONS in $sdboot; add: $args"; return 1; }
@@ -40,6 +54,7 @@ _set_resume_args() {
         # Drop any earlier resume settings, then add ours.
         sed -E '/^GRUB_CMDLINE_LINUX_DEFAULT=/{
             s/ *resume(_offset)?=[^ "'\'']*//g
+            s/ *secretmem\.enable=[^ "'\'']*//g
             s/(["'\''])$/ '"$args"'\1/
         }' "$grub" | write_file /etc/default/grub
         grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "$grub" || { warn "No GRUB_CMDLINE_LINUX_DEFAULT in $grub; add: $args"; return 1; }
@@ -76,7 +91,10 @@ task_hibernate() {
     if have mokutil && mokutil --sb-state 2>/dev/null | grep -q enabled; then
         skip "Secure Boot is on, and the kernel then blocks hibernation"
     fi
-    if [[ -r /sys/power/state ]] && ! grep -q disk /sys/power/state; then
+    local holders
+    holders=$(_secretmem_users)
+    # Those programs hide hibernation support while they run.
+    if [[ -z $holders && -r /sys/power/state ]] && ! grep -q disk /sys/power/state; then
         skip "the kernel reports no hibernation support (common in VMs and containers)"
     fi
     confirm "Hibernation changes swap, boot loader and initramfs. Continue?" || skip "cancelled"
@@ -137,6 +155,15 @@ task_hibernate() {
         args="resume=UUID=$uuid resume_offset=$offset"
     fi
 
+    if grep -qs 'secretmem\.enable=0' "$LH_SYSROOT/proc/cmdline"; then
+        args+=" secretmem.enable=0"   # chosen on an earlier run
+    elif [[ -n $holders ]]; then
+        if confirm "$holders uses protected memory, which blocks hibernation. Turn that feature off at startup? Passwords and keys in memory lose some protection."; then
+            args+=" secretmem.enable=0"
+        else
+            note "Hibernation will not work while $holders is running; quit it first."
+        fi
+    fi
     _set_resume_args "$args"
     _rebuild_initramfs "$uuid"
     write_file /etc/polkit-1/rules.d/10-linux-helpers-hibernate.rules <<'RULES'
