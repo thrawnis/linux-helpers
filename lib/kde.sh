@@ -27,7 +27,7 @@ kset() {
     as_root "$tool" --file "$LH_SYSROOT/etc/xdg/$file" "${args[@]}"
     for user in $(human_users); do
         _backup_user_file "$user" ".config/$file"
-        as_user "$user" "$tool" --file "$file" "${args[@]}" || warn "could not set $key for $user"
+        as_user "$user" "$tool" --file "$file" "${args[@]}" || problem "could not set $key for $user"
     done
 }
 
@@ -54,7 +54,7 @@ plasma_apply_now() {
     for user in $(human_users); do
         if ((LH_DRY)) || [[ -S /run/user/$(id -u "$user")/bus ]]; then
             as_user "$user" "$LH_SYSROOT/usr/local/lib/linux-helpers/plasma-apply" ||
-                warn "could not update $user's panel now; it will retry at next login"
+                problem "could not update $user's panel now; it will retry at next login"
         fi
     done
     note "Panel changes for users who are not logged in apply at their next login."
@@ -115,7 +115,7 @@ DESKTOP
     for user in $(human_users); do
         as_user "$user" sh -c 'd=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
             mkdir -p "$d" && cp "$1" "$d/trash.desktop"' _ "$LH_SYSROOT/etc/skel/Desktop/trash.desktop" ||
-            warn "could not add the Trash icon for $user"
+            problem "could not add the Trash icon for $user"
     done
 }
 

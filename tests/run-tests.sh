@@ -4,6 +4,7 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export LH_LOG_DIR="$T/logs"
 fails=0
 check() { if "${@:2}" >/dev/null 2>&1; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails+1)); fi; }
 
@@ -101,5 +102,32 @@ suggest() { printf '%s\n' "$1" | bash -c 'source "$1/lib/common.sh"; ask_suggest
 check "suggestion number fills in servers" test "$(suggest 2)" = "b.example c.example"
 check "typed server is kept" test "$(suggest my.ntp.lan)" = my.ntp.lan
 check "empty keeps defaults" test -z "$(suggest '')"
+
+# Logs and results, using made-up tasks that succeed, fail and skip.
+report_run() {
+    rm -rf "$T/logs"
+    LH_LOG_DIR="$T/logs" bash -c '
+        LH_ROOT=$1; exec 3>&1
+        source "$1/lib/common.sh"; source "$1/lib/pkg.sh"
+        DISTRO_NAME=test DISTRO_FAMILY=debian DESKTOP=none LH_DRY=1
+        TARGET_USER=$(id -un) TARGET_HOME=$HOME
+        for t in good bad partial skipper; do task $t Test "$t task"; done
+        task_good() { echo hello; }
+        task_bad() { false; echo never; }
+        task_partial() { problem "half done"; }
+        task_skipper() { skip "not needed"; }
+        run_tasks $2' _ "$ROOT" "$1" >"$T/out" 2>&1
+}
+report_run "good bad partial skipper"; rc=$?
+logfile=$(ls "$T"/logs/*.log)
+check "failed run exits non-zero" test "$rc" = 1
+check "log lines are timestamped" bash -c "! grep -vqE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} ' '$logfile'"
+check "log records completed step" grep -q 'completed *good task' "$logfile"
+check "log records failed step" grep -q 'FAILED *bad task' "$logfile"
+check "log records partial failure" grep -q 'FAILED *partial task (partial): half done' "$logfile"
+check "log records skip reason" grep -q 'skipped *skipper task (skipper): not needed' "$logfile"
+check "log has the totals" grep -q 'Requested: 4, completed: 1, failed: 2' "$logfile"
+report_run "good nope"
+check "errors still produce a report" bash -c "grep -q 'not run *good task' '$T'/logs/*.log && grep -q 'Unknown task: nope' '$T'/logs/*.log"
 
 echo; echo "$fails failure(s)"; exit $((fails > 0))

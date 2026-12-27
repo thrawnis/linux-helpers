@@ -64,12 +64,14 @@ class Window(Gtk.Window):
         root.pack_start(frame, False, False, 0)
 
         bar = Gtk.Box(spacing=6)
-        for label, handler in (("Select all", lambda *_: self.set_all(True)),
-                               ("Select none", lambda *_: self.set_all(False)),
-                               ("Save selection", self.save), ("Load selection", self.load)):
+        # pack_end fills from the right, so Load goes in first
+        for label, handler, pack in (("Select all", lambda *_: self.set_all(True), bar.pack_start),
+                                     ("Select none", lambda *_: self.set_all(False), bar.pack_start),
+                                     ("Load selection", self.load, bar.pack_end),
+                                     ("Save selection", self.save, bar.pack_end)):
             button = Gtk.Button(label=label)
             button.connect("clicked", handler)
-            bar.pack_start(button, False, False, 0)
+            pack(button, False, False, 0)
         root.pack_start(bar, False, False, 0)
 
         listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=8)
@@ -168,6 +170,7 @@ class Window(Gtk.Window):
             self.append("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.\n")
             return
         self.set_busy(True)
+        self.dry_run = self.dry.get_active()  # a preview must not untick anything
         self.log.get_buffer().set_text("")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
@@ -175,12 +178,20 @@ class Window(Gtk.Window):
 
     def reader(self, proc):
         for line in proc.stdout:
-            if line.startswith("\x1eASK\t"):
+            if line.startswith("\x1eRESULT\t"):
+                _, ident, state = line.rstrip("\n").split("\t", 2)
+                GLib.idle_add(self.result, ident, state)
+            elif line.startswith("\x1eASK\t"):
                 _, kind, prompt, default = line.rstrip("\n").split("\t", 3)
                 GLib.idle_add(self.prompt, proc, kind, prompt, default)
             else:
                 GLib.idle_add(self.append, line)
         GLib.idle_add(self.finished, proc.wait())
+
+    def result(self, ident, state):
+        """Untick what worked, so only the rest is left to retry."""
+        if state == "completed" and not self.dry_run and ident in self.checks:
+            self.checks[ident].set_active(False)
 
     def finished(self, code):
         if code in (126, 127):

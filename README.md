@@ -74,6 +74,15 @@ to your next install.
 | Trash on desktop | yes | needs DING extension | yes |
 | Ask before trash/delete | yes | no setting | yes |
 
+## Logs
+
+Every run, dry runs included, writes `linux-helpers-DATE-TIME.log` in the
+folder the utility is in (or `~/.local/state/linux-helpers/` if that folder is
+read-only). Each line is timestamped, and the log ends with every requested
+step marked `completed`, `FAILED`, `skipped` or `not run`. Passwords are never
+logged. In the GUI, completed steps are unticked after the run, so
+failed and skipped ones stay ticked for another try. A dry run unticks nothing.
+
 ## Change the defaults
 
 Create `~/.config/linux-helpers/config` with any of these:

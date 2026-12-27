@@ -120,10 +120,10 @@ task_shares() {
         choose "Network shares" "List" "Add" "Mount" "Unmount" "Remove" "Finish" || break
         case $REPLY in
             List) share_list ;;
-            Add) share_add || true ;;
-            Mount) if share_pick; then as_root mount "$SHARE_POINT" || true; fi ;;
-            Unmount) if share_pick; then as_root umount "$SHARE_POINT" || true; fi ;;
-            Remove) share_remove || true ;;
+            Add) share_add || problem "adding a share did not finish" ;;
+            Mount) if share_pick; then as_root mount "$SHARE_POINT" || problem "could not mount $SHARE_POINT"; fi ;;
+            Unmount) if share_pick; then as_root umount "$SHARE_POINT" || problem "could not unmount $SHARE_POINT"; fi ;;
+            Remove) share_remove || problem "removing a share did not finish" ;;
             Finish) break ;;
         esac
     done

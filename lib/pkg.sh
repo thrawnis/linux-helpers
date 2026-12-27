@@ -36,7 +36,7 @@ pkg_install() {
     for p in "$@"; do
         if pkg_exists "$p"; then want+=("$p"); else missing+=("$p"); fi
     done
-    ((${#missing[@]})) && warn "Not in your repositories: ${missing[*]}"
+    ((${#missing[@]})) && problem "Not in your repositories: ${missing[*]}"
     ((${#want[@]})) || return 1
     case $DISTRO_FAMILY in
         debian) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "${want[@]}" ;;

@@ -61,7 +61,8 @@ cinnamon_panel_center() {
     for user in $(human_users); do
         _save_dconf "$user"
         if ((LH_DRY)); then info "would center $user's left-side panel items"; continue; fi
-        current=$(user_gsettings "$user" get org.cinnamon enabled-applets) || continue
+        current=$(user_gsettings "$user" get org.cinnamon enabled-applets) ||
+            { problem "could not read $user's panel"; continue; }
         new=${current//:left:/:center:}
         [[ $new == "$current" ]] && { info "$user: nothing on the left to move"; continue; }
         user_gsettings "$user" set org.cinnamon enabled-applets "$new"

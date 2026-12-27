@@ -42,7 +42,16 @@ die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 info() { printf '  %s\n' "$*"; }
 warn() { printf '  ! %s\n' "$*"; }
 # A task calls "skip reason" when there is nothing sensible to do.
-skip() { warn "Skipped: $*"; exit 3; }
+skip() {
+    warn "Skipped: $*"
+    [[ -z ${LH_STATE:-} ]] || printf '%s' "$*" >"$LH_STATE/skip"
+    exit 3
+}
+# Part of a task did not work: carry on, but report the task as failed.
+problem() {
+    warn "$*"
+    [[ -z ${LH_STATE:-} ]] || printf '%s\n' "$*" >>"$LH_STATE/problem"
+}
 note() {
     info "Note: $*"
     [[ -n ${LH_NOTES:-} ]] && printf '%s\n' "$*" >>"$LH_NOTES"
@@ -192,7 +201,11 @@ write_file() {
 _gui_ask() {
     printf '\036ASK\t%s\t%s\t%s\n' "$1" "$2" "$3" >&3
     IFS= read -r REPLY || return 1
-    [[ $REPLY != $'\030' ]]
+    if [[ $REPLY == $'\030' ]]; then log_only "$2 -> cancelled"; return 1; fi
+    case $1 in
+        password) log_only "$2 -> (not logged)" ;;
+        *) log_only "$2 -> $REPLY" ;;
+    esac
 }
 
 # ask PROMPT [DEFAULT]
@@ -200,6 +213,7 @@ ask() {
     if ((LH_GUI)); then _gui_ask input "$1" "${2:-}"; return; fi
     read -rp "  $1${2:+ [$2]}: " REPLY || return 1
     REPLY=${REPLY:-${2:-}}
+    log_only "$1 -> $REPLY"
 }
 
 # ask_suggest PROMPT "Label=value"...: free text, with choices that fill it in.
@@ -219,6 +233,7 @@ ask_suggest() {
         item=${!REPLY}
         REPLY=${item#*=}
     fi
+    log_only "$prompt -> $REPLY"
 }
 
 ask_secret() {
@@ -230,6 +245,7 @@ ask_secret() {
 confirm() {
     if ((LH_GUI)); then _gui_ask confirm "$1" ""; [[ $REPLY == y ]]; return; fi
     read -rp "  $1 [y/N] " REPLY || return 1
+    log_only "$1 -> ${REPLY:-n}"
     [[ $REPLY == [yY]* ]]
 }
 
@@ -247,6 +263,7 @@ choose() {
     read -rp "  Number: " n || return 1
     [[ $n =~ ^[0-9]+$ ]] && ((n >= 1 && n <= $#)) || return 1
     REPLY=${!n}
+    log_only "$prompt -> $REPLY"
 }
 
 # once NAME: true only the first time it is called during a run.
@@ -298,7 +315,7 @@ OVERRIDE
     as_root glib-compile-schemas "$LH_SYSROOT/usr/share/glib-2.0/schemas"
     for user in $(human_users); do
         _save_dconf "$user"
-        user_gsettings "$user" set "$schema" "$key" "$value" || warn "could not set $key for $user"
+        user_gsettings "$user" set "$schema" "$key" "$value" || problem "could not set $key for $user"
     done
 }
 
@@ -311,64 +328,163 @@ applet_set() {
     [[ -d $appdir ]] || skip "$uuid applet is not installed"
     as_root python3 "$helper" system "$appdir" "$@"
     for user in $(human_users); do
-        as_user "$user" python3 "$helper" user "$uuid" "$@" || warn "could not update $uuid for $user"
+        as_user "$user" python3 "$helper" user "$uuid" "$@" || problem "could not update $uuid for $user"
     done
+}
+
+# --- running tasks ----------------------------------------------------------
+
+# --- logging ----------------------------------------------------------------
+
+# The log is written as the desktop user, never as root: it sits in a folder
+# that user controls.
+_as_log_user() {
+    if ((EUID == 0)) && [[ $TARGET_USER != root ]]; then
+        runuser -u "$TARGET_USER" -- "$@"
+    else
+        "$@"
+    fi
+}
+
+# Prefer the folder the utility is in; fall back if that is not writable.
+_log_create() {
+    local dir stamp name n
+    printf -v stamp '%(%Y%m%d-%H%M%S)T' -1
+    for dir in "${LH_LOG_DIR:-$LH_ROOT}" "$TARGET_HOME/.local/state/linux-helpers"; do
+        _as_log_user mkdir -p "$dir" 2>/dev/null || continue
+        for n in "" -2 -3 -4 -5; do
+            name="$dir/linux-helpers-$stamp$n.log"
+            # noclobber: never write over, or through, something already there
+            if _as_log_user sh -c 'set -C; : >"$1"' _ "$name" 2>/dev/null; then
+                LH_LOG=$name
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+
+_stamp_lines() {
+    local line
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        line=${line##*$'\r'}   # keep only the last state of a progress bar
+        printf '%(%Y-%m-%d %H:%M:%S)T %s\n' -1 "$line"
+    done
+}
+
+_log_writer() {
+    trap '' INT TERM HUP   # Ctrl+C must not lose the end of the log
+    _stamp_lines | _as_log_user sh -c 'cat >>"$1"' _ "$LH_LOG"
+}
+
+log_only() {
+    [[ -n ${LH_LOG:-} ]] || return 0
+    printf '%s\n' "$*" | _stamp_lines | _as_log_user sh -c 'cat >>"$1"' _ "$LH_LOG"
 }
 
 # --- running tasks ----------------------------------------------------------
 
 has_task() { [[ " $SELECTED " == *" $1 "* ]]; }
 
-run_tasks() {
-    (($#)) || { echo "Nothing selected."; return 0; }
-    local id fn rc ok=() failed=() skipped=()
-    for id in "$@"; do
-        [[ -n ${TASK_TITLE[$id]:-} ]] || die "Unknown task: $id (see --list)"
+# Printed when a run ends, including after errors and Ctrl+C.
+_report() {
+    local rc=$? id state done_n=0 failed_n=0
+    trap - EXIT
+    [[ -z $KEEPALIVE ]] || kill "$KEEPALIVE" 2>/dev/null
+    printf '\n---- Results%s ----\n' "$( ((LH_DRY)) && echo ' (dry run, nothing changed)')"
+    for id in "${REQUESTED[@]}"; do
+        state=${STATUS[$id]:-not run}
+        case $state in
+            completed) ((done_n++)) ;;
+            FAILED*|interrupted) ((failed_n++)) ;;
+        esac
+        printf '  %-11s %s (%s)%s\n' "$state" "${TASK_TITLE[$id]:-unknown task}" "$id" "${DETAIL[$id]:+: ${DETAIL[$id]}}"
+        if ((LH_GUI)); then printf '\036RESULT\t%s\t%s\n' "$id" "${state%% *}" >&3; fi
     done
-    SELECTED="$*"
-    if has_task power-button-off && has_task power-button-hibernate; then
-        die "Choose either 'disable physical power button' or 'power button and lid hibernate', not both."
+    echo "Requested: ${#REQUESTED[@]}, completed: $done_n, failed: $failed_n"
+    if [[ -s ${LH_NOTES:-} ]]; then
+        printf '\nThings to know:\n'
+        sort -u "$LH_NOTES" | sed 's/^/  - /'
     fi
+    ((rc == 0 && failed_n > 0)) && rc=1
+    if [[ -n $LH_LOG ]]; then
+        printf '\nLog file: %s\n' "$LH_LOG"
+        # Close our end and let the log catch up before returning.
+        exec 1>&8 2>&9
+        wait "$LOGGER" 2>/dev/null
+    fi
+    rm -rf "$LH_STATE"
+    exit "$rc"
+}
+
+# A subshell, so that its traps and redirections end with the run.
+run_tasks() (
+    (($#)) || { echo "Nothing selected."; exit 0; }
+    declare -A STATUS=() DETAIL=()
+    REQUESTED=() KEEPALIVE="" LOGGER="" LH_LOG=""
+    SELECTED="$*"
     LH_STATE=$(mktemp -d)
     LH_NOTES=$LH_STATE/notes
 
+    local id fn rc reason
+    for id in "${TASK_IDS[@]}"; do   # registration order, not click order
+        has_task "$id" && REQUESTED+=("$id")
+    done
+    for id in "$@"; do
+        [[ -n ${TASK_TITLE[$id]:-} ]] || REQUESTED+=("$id")
+    done
+
+    exec 8>&1 9>&2
+    if _log_create; then
+        exec > >(tee -i >(_log_writer) >&8) 2>&1
+        LOGGER=$!
+    else
+        warn "Could not create a log file; carrying on without one"
+    fi
+    trap _report EXIT
+    trap 'exit 130' INT TERM HUP
+
+    log_only "linux-helpers run on $(uname -n): $DISTRO_NAME, desktop $DESKTOP, user $TARGET_USER$( ((LH_DRY)) && echo ', DRY RUN')"
+    log_only "Requested: ${REQUESTED[*]}"
+
+    for id in "$@"; do
+        [[ -n ${TASK_TITLE[$id]:-} ]] || die "Unknown task: $id (see --list)"
+    done
+    if has_task power-button-off && has_task power-button-hibernate; then
+        die "Choose either 'disable physical power button' or 'power button and lid hibernate', not both."
+    fi
+
     # Keep sudo alive so long installs do not stop for a password halfway.
-    local keepalive=""
     local need_root=0
     for id in "$@"; do ((TASK_ROOT[$id])) && need_root=1; done
     if ((!LH_DRY && EUID != 0 && need_root)); then
         sudo -v || die "sudo access is required"
-        ( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) &
-        keepalive=$!
+        ( while sleep 50; do sudo -n true || exit; done ) >/dev/null 2>&1 3>&- 8>&- 9>&- &
+        KEEPALIVE=$!
     fi
 
-    for id in "${TASK_IDS[@]}"; do   # registration order, not click order
-        has_task "$id" || continue
+    for id in "${REQUESTED[@]}"; do
         printf '\n==> %s\n' "${TASK_TITLE[$id]}"
-        local reason
         reason=$(task_unavailable "$id")
         if [[ -n $reason ]]; then
-            warn "Skipped: $reason"; skipped+=("$id"); continue
+            warn "Skipped: $reason"; STATUS[$id]=skipped DETAIL[$id]=$reason; continue
         fi
         fn="task_${id//-/_}"
+        rm -f "$LH_STATE/skip" "$LH_STATE/problem"
+        STATUS[$id]=interrupted
         ( set -e; "$fn" )
         rc=$?
         case $rc in
-            0) ok+=("$id") ;;
-            3) skipped+=("$id") ;;
-            *) failed+=("$id"); warn "FAILED (exit $rc)" ;;
+            0) STATUS[$id]=completed ;;
+            3) STATUS[$id]=skipped DETAIL[$id]=$(cat "$LH_STATE/skip" 2>/dev/null) ;;
+            130) exit 130 ;;
+            *) STATUS[$id]=FAILED DETAIL[$id]="exit code $rc"; warn "FAILED (exit $rc)" ;;
         esac
+        if [[ -s $LH_STATE/problem ]]; then
+            STATUS[$id]=FAILED
+            DETAIL[$id]=$(paste -sd';' "$LH_STATE/problem")
+        fi
     done
-
-    [[ -n $keepalive ]] && kill "$keepalive" 2>/dev/null
-    printf '\n---- Summary%s ----\n' "$( ((LH_DRY)) && echo ' (dry run, nothing changed)')"
-    echo "Done:    ${ok[*]:-none}"
-    echo "Skipped: ${skipped[*]:-none}"
-    echo "Failed:  ${failed[*]:-none}"
-    if [[ -s $LH_NOTES ]]; then
-        printf '\nThings to know:\n'
-        sort -u "$LH_NOTES" | sed 's/^/  - /'
-    fi
-    rm -rf "$LH_STATE"
-    ((${#failed[@]} == 0))
-}
+    exit 0
+)
