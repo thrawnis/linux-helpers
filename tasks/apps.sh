@@ -4,7 +4,7 @@
 task app-7zip "Apps" "7-Zip" pkg
 task app-audacity "Apps" "Audacity" pkg
 task app-bambu "Apps" "Bambu Studio (Flatpak)" pkg
-task app-brave "Apps" "Brave Browser" pkg
+task app-brave "Apps" "Brave Origin" pkg
 task app-discover "Apps" "Discover software center" pkg
 task app-docker "Apps" "Docker and Docker Compose" pkg
 task drive-tools "Apps" "Drive and partition utilities" pkg
@@ -35,6 +35,7 @@ _fetch() {   # _fetch URL SYSTEM_PATH
     rm -f "$tmp"
 }
 
+# Brave Origin comes from the same repository as Brave. There is no Flatpak.
 task_app_brave() {
     case $DISTRO_FAMILY in
         debian)
@@ -43,13 +44,26 @@ task_app_brave() {
             _fetch $base/brave-browser-archive-keyring.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg
             _fetch $base/brave-browser.sources /etc/apt/sources.list.d/brave-browser-release.sources
             forget apt-update
-            pkg_install brave-browser ;;
+            pkg_install brave-origin ;;
         fedora)
             _fetch https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo /etc/yum.repos.d/brave-browser.repo
-            pkg_install brave-browser ;;
-        arch) _arch_or_flatpak brave-bin com.brave.Browser ;;
-        *) flatpak_install com.brave.Browser ;;
+            pkg_install brave-origin ;;
+        arch) _brave_origin_arch ;;
+        *) skip "no automatic install here; see https://brave.com/origin/linux/" ;;
     esac
+}
+
+# CachyOS carries the package; plain Arch only has it in the AUR.
+_brave_origin_arch() {
+    if ((!LH_DRY)) && pkg_exists brave-origin-bin; then pkg_install brave-origin-bin; return; fi
+    local helper
+    helper=$(command -v paru || command -v yay) ||
+        skip "brave-origin-bin is in the AUR; install paru or yay first"
+    # AUR helpers refuse to run as root and ask their own questions.
+    if ((LH_GUI)) || [[ ! -t 0 ]]; then
+        skip "brave-origin-bin is in the AUR; run this from the terminal menu, or: ${helper##*/} -S brave-origin-bin"
+    fi
+    as_user "$TARGET_USER" "$helper" -S --needed brave-origin-bin
 }
 
 # The distro's own packages: they update with the system and work on every

@@ -325,8 +325,7 @@ check_app_discover() {
     _pkg "$(pkg_pick plasma-discover discover plasma-discover discover6)" || _menu '^org\.kde\.discover\.desktop$'
 }
 check_app_brave() {
-    _pkg brave-browser || _pkg brave-bin || _flatpak com.brave.Browser ||
-        _menu '^(brave-browser|brave-desktop|com\.brave\.browser|brave_brave)\.desktop$'
+    _pkg brave-origin || _pkg brave-origin-bin || _menu '^(brave-origin|com\.brave\.origin)(-stable)?\.desktop$'
 }
 check_app_libreoffice() {
     _pkg libreoffice || _pkg libreoffice-fresh || _pkg libreoffice-still ||
