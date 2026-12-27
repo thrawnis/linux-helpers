@@ -18,6 +18,7 @@ except (ImportError, ValueError):
 
 SCRIPT = str(Path(__file__).resolve().parent.parent / "linux-helpers")
 PROFILE = Path.home() / ".config/linux-helpers/profile"
+HINT = "Point at an item to see what it does."
 
 STYLE = b"""
 .result { border-radius: 12px; padding: 24px 40px; border: 3px solid; }
@@ -57,9 +58,9 @@ def query():
         if kind == "SYSTEM":
             system = dict(zip(("name", "family", "desktop"), fields))
         elif kind == "TASK":
-            tasks.append(dict(zip(("id", "category", "title", "bulk", "why", "state"), fields)))
+            tasks.append(dict(zip(("id", "category", "title", "bulk", "why", "state", "about"), fields)))
         elif kind == "TOOL":
-            tools.append(dict(zip(("id", "title", "root", "why"), fields)))
+            tools.append(dict(zip(("id", "title", "root", "why", "about"), fields)))
     return system, tasks, tools
 
 
@@ -71,6 +72,9 @@ class Window(Gtk.Window):
         self.checks = {}
         self.ticks = {}  # the ✓ column, left of each checkbox
         self.proc = None
+        self.about = Gtk.Label(label=HINT, xalign=0, yalign=0, wrap=True, lines=2,
+                               max_width_chars=80, ellipsize=Pango.EllipsizeMode.END)
+        self.about.set_size_request(-1, 38)  # room for two lines, so nothing jumps
 
         css = Gtk.CssProvider()
         css.load_from_data(STYLE)
@@ -96,6 +100,7 @@ class Window(Gtk.Window):
             button.set_sensitive(not tool["why"])
             button.set_tooltip_text(tool["why"] or None)
             button.connect("clicked", self.run_tool, tool)
+            self.explain(button, tool["about"])
             flow.add(button)
             if not tool["why"]:
                 self.tool_buttons.append(button)
@@ -128,7 +133,11 @@ class Window(Gtk.Window):
             tick = Gtk.Label(width_chars=2)  # keeps its width when empty, so boxes line up
             row.pack_start(tick, False, False, 0)
             row.pack_start(check, False, False, 0)
-            listing.pack_start(row, False, False, 0)
+            hover = Gtk.EventBox()  # so greyed-out rows explain themselves too
+            hover.add(row)
+            listing.pack_start(hover, False, False, 0)
+            self.explain(hover, task["about"])
+            self.explain(check, task["about"])
             self.checks[task["id"]] = check
             self.ticks[task["id"]] = tick
             self.mark(task)
@@ -163,6 +172,7 @@ class Window(Gtk.Window):
         pane.pack2(log_scroll, False, False)
         pane.set_position(430)
         root.pack_start(pane, True, True, 0)
+        root.pack_start(self.about, False, False, 0)
 
         bottom = Gtk.Box(spacing=8)
         self.dry = Gtk.CheckButton(label="Dry run (show changes only)")
@@ -175,6 +185,15 @@ class Window(Gtk.Window):
         self.connect("delete-event", self.on_close)
         if os.environ.get("LH_UPDATE_MSG"):
             self.append(os.environ["LH_UPDATE_MSG"] + "\n")
+
+    def explain(self, widget, text):
+        """Show text in the description line on mouse-over or keyboard focus."""
+        def show(*_):
+            self.about.set_text(text)
+            return False
+        widget.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
+        widget.connect("enter-notify-event", show)
+        widget.connect("focus-in-event", show)
 
     def mark(self, task):
         """Label a checkbox, with a tick if that step is already in place."""

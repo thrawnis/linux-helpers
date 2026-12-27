@@ -13,6 +13,7 @@ source "$LH_ROOT/lib/menu.sh"
 source "$LH_ROOT/lib/kde.sh"
 source "$LH_ROOT/lib/status.sh"
 source "$LH_ROOT/lib/update.sh"
+source "$LH_ROOT/lib/descriptions.sh"
 
 # Registration order is run order (hibernation before the settings that use it,
 # SSH before the firewall, and so on).
@@ -61,11 +62,11 @@ porcelain() {
     for id in "${TASK_IDS[@]}"; do
         reason=$(task_unavailable "$id")
         if ((TASK_TOOL[$id])); then
-            printf 'TOOL\t%s\t%s\t%s\t%s\n' "$id" "${TASK_TITLE[$id]}" "${TASK_ROOT[$id]}" "$reason"
+            printf 'TOOL\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_TITLE[$id]}" "${TASK_ROOT[$id]}" "$reason" "${TASK_ABOUT[$id]:-}"
         else
             state=""
             task_done "$id" && state="done"
-            printf 'TASK\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason" "$state"
+            printf 'TASK\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason" "$state" "${TASK_ABOUT[$id]:-}"
         fi
     done
 }

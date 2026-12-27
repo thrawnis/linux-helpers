@@ -13,7 +13,7 @@ task_done() {
 
 # --- helpers ----------------------------------------------------------------
 
-_INSTALLED="" _FLATPAKS=""
+_INSTALLED="" _FLATPAKS="" _MENU=""
 # Listed once up front: asking the package manager per task is slow.
 load_installed() {
     case $DISTRO_FAMILY in
@@ -22,6 +22,15 @@ load_installed() {
         fedora|suse) _INSTALLED=$(rpm -qa --qf '%{NAME}\n' 2>/dev/null) ;;
     esac
     have flatpak && _FLATPAKS=$(flatpak list --app --columns=application 2>/dev/null)
+    # Menu entries catch apps installed any other way: vendor .deb, AUR, snap...
+    local dir file
+    _MENU=""
+    for dir in "$LH_SYSROOT"/usr/share/applications "$LH_SYSROOT"/usr/local/share/applications \
+        "$LH_SYSROOT"/var/lib/snapd/desktop/applications "$TARGET_HOME/.local/share/applications"; do
+        for file in "$dir"/*.desktop; do
+            [[ -e $file ]] && file=${file##*/} && _MENU+="${file,,}"$'\n'
+        done
+    done
     return 0
 }
 
@@ -30,6 +39,7 @@ _pkg() {   # every name installed
     for p in "$@"; do [[ $'\n'$_INSTALLED$'\n' == *$'\n'"$p"$'\n'* ]] || return 1; done
 }
 _flatpak() { [[ $'\n'$_FLATPAKS$'\n' == *$'\n'"$1"$'\n'* ]]; }
+_menu() { grep -Eq -- "$1" <<<"$_MENU"; }   # a lower-case menu entry file name
 _file_has() { grep -Eqs -- "$2" "$LH_SYSROOT$1"; }
 
 # Current value of a desktop setting, without the uint32/uint64 prefix.
@@ -311,21 +321,36 @@ check_app_docker() {
     { _pkg docker.io || _pkg docker || _pkg docker-ce || _pkg moby-engine; } &&
         systemctl is-enabled --quiet docker
 }
-check_app_discover() { _pkg "$(pkg_pick plasma-discover discover plasma-discover discover6)"; }
-check_app_brave() { _pkg brave-browser || _pkg brave-bin || _flatpak com.brave.Browser; }
-check_app_libreoffice() {
-    _pkg libreoffice || _pkg libreoffice-fresh || _pkg libreoffice-still || _flatpak org.libreoffice.LibreOffice
+check_app_discover() {
+    _pkg "$(pkg_pick plasma-discover discover plasma-discover discover6)" || _menu '^org\.kde\.discover\.desktop$'
 }
-check_app_vscode() { _pkg code || _pkg visual-studio-code-bin || _flatpak com.visualstudio.code; }
-check_app_audacity() { _pkg audacity || _flatpak org.audacityteam.Audacity; }
-check_app_7zip() { _pkg 7zip || _pkg p7zip-full || _pkg p7zip p7zip-plugins; }
-check_app_plex() { _flatpak tv.plex.PlexDesktop; }
-check_app_makemkv() { _flatpak com.makemkv.MakeMKV; }
-check_app_bambu() { _flatpak com.bambulab.BambuStudio; }
-check_app_synology() { _flatpak com.synology.SynologyDrive; }
-check_app_minecraft() { _flatpak com.mojang.Minecraft || _pkg minecraft-launcher; }
-check_app_bedrock() { _flatpak io.mrarm.mcpelauncher; }
+check_app_brave() {
+    _pkg brave-browser || _pkg brave-bin || _flatpak com.brave.Browser ||
+        _menu '^(brave-browser|brave-desktop|com\.brave\.browser|brave_brave)\.desktop$'
+}
+check_app_libreoffice() {
+    _pkg libreoffice || _pkg libreoffice-fresh || _pkg libreoffice-still ||
+        _flatpak org.libreoffice.LibreOffice || _menu 'libreoffice'
+}
+check_app_vscode() {
+    _pkg code || _pkg visual-studio-code-bin || _flatpak com.visualstudio.code ||
+        _menu '^(code|code_code|visual-studio-code|com\.visualstudio\.code)\.desktop$'
+}
+check_app_audacity() { _pkg audacity || _flatpak org.audacityteam.Audacity || _menu 'audacity'; }
+check_app_7zip() { _pkg 7zip || _pkg p7zip-full || _pkg p7zip p7zip-plugins || have 7z || have 7zz; }
+check_app_plex() { _flatpak tv.plex.PlexDesktop || _menu 'plex[-_. ]?desktop|tv\.plex'; }
+check_app_makemkv() { _flatpak com.makemkv.MakeMKV || have makemkv || _menu 'makemkv'; }
+check_app_bambu() { _flatpak com.bambulab.BambuStudio || _menu 'bambu[-_. ]?studio'; }
+check_app_synology() {
+    _flatpak com.synology.SynologyDrive || _pkg synology-drive || _pkg synology-drive-client ||
+        [[ -d $LH_SYSROOT/opt/Synology/SynologyDrive ]] || _menu 'synology[-_. ]?drive'
+}
+check_app_minecraft() {
+    _flatpak com.mojang.Minecraft || _pkg minecraft-launcher ||
+        _menu '^(minecraft-launcher|minecraft|com\.mojang\.minecraft)\.desktop$'
+}
+check_app_bedrock() { _flatpak io.mrarm.mcpelauncher || _menu 'mcpelauncher'; }
 check_app_snapmaker() {
     [[ -x $LH_SYSROOT/opt/snapmaker-orca/SnapmakerOrca.AppImage ]] ||
-        grep -qi 'snapmaker\|orcaslicer' <<<"$_FLATPAKS"
+        _menu 'snapmaker' || grep -qi 'snapmaker' <<<"$_FLATPAKS"
 }

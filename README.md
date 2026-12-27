@@ -101,6 +101,12 @@ Because the tool runs with administrator rights, automatic updates mean anyone
 who can push to that repository can run code on your machine. To turn them off,
 add `AUTO_UPDATE=0` to the config file, or start with `--no-update`.
 
+## Descriptions
+
+Point at an item (or tab to it) in the GUI, or highlight it in the terminal
+menu, to see a short explanation below the list. The texts are in
+`lib/descriptions.sh`.
+
 ## What is already done
 
 A ✓ marks steps that are already in place, in the GUI, the terminal menu and

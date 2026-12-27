@@ -470,6 +470,12 @@ run_tasks() (
         if [[ -n $reason ]]; then
             warn "Skipped: $reason"; STATUS[$id]=skipped DETAIL[$id]=$reason; continue
         fi
+        # An app installed some other way must not get a second copy.
+        if [[ $id == app-* && $id != app-docker ]] && load_installed && task_done "$id"; then
+            info "Already installed; nothing to do."
+            STATUS[$id]=completed DETAIL[$id]="already installed"
+            continue
+        fi
         fn="task_${id//-/_}"
         rm -f "$LH_STATE/skip" "$LH_STATE/problem"
         STATUS[$id]=interrupted

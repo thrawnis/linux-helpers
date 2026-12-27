@@ -169,4 +169,13 @@ check "shortcuts never overwrite each other" test "$(cat "$T/files/my doc - shor
 apps() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' '$1 == "TASK" && $3 == "Apps" {print $4}'; }
 check "apps are listed alphabetically" test "$(apps)" = "$(apps | LC_ALL=C sort -f)"
 
+missing=$("$ROOT/linux-helpers" --porcelain | awk -F'\t' '($1 == "TASK" && $8 == "") || ($1 == "TOOL" && $6 == "") {print $2}')
+check "every item has a description" test -z "$missing"
+
+# Apps installed outside the package manager's usual name are still found.
+mkdir -p "$T/st/usr/share/applications" "$T/st/opt/Synology/SynologyDrive"
+check "Synology Drive .deb install is detected" test "$(state app-synology)" = "done"
+touch "$T/st/usr/share/applications/bambu-studio.desktop"
+check "app with only a menu entry is detected" test "$(state app-bambu)" = "done"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

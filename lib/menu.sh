@@ -31,7 +31,7 @@ run_menu() {
     while true; do
         local rows height count=0
         rows=$(tput lines 2>/dev/null || echo 24)
-        height=$((rows - 8)); ((height < 5)) && height=5
+        height=$((rows - 10)); ((height < 5)) && height=5
         ((cur < top)) && top=$cur
         ((cur >= top + height)) && top=$((cur - height + 1))
         for ((i = 0; i < n; i++)); do ((count += sel[i])); done
@@ -50,6 +50,10 @@ run_menu() {
             printf '%s %s [%s] %-12.12s %s%s\n' "$ptr" "${already[i]}" "$mark" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "$extra"
         done
         printf '\n%d selected (%d/%d) %s\n' "$count" $((cur + 1)) "$n" "$msg"
+        # what the highlighted item does, in at most two lines
+        local cols
+        cols=$(tput cols 2>/dev/null || echo 80)
+        printf '%s' "${TASK_ABOUT[${items[cur]}]:-}" | fold -s -w $((cols - 2)) | head -2
         msg=""
 
         IFS= read -rsn1 key || break
