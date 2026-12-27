@@ -43,9 +43,12 @@ Preview without changing anything:
 ./linux-helpers --dry-run
 ```
 
-Everything starts unticked. "Select all" leaves off the risky tasks and the
-ones that ask you questions (root SSH, hibernation, power button behaviour,
-computer name, time zone, network shares).
+Everything starts unticked. "Select all" leaves off the risky tasks (root SSH,
+hibernation and power button behaviour).
+
+**Tools** are one-off actions with their own buttons (in the terminal menu,
+move to one and press Enter): update the system, change the computer name,
+time sync and time zone, network shares, and open your desktop's power settings.
 
 Run it as your normal user, not with `sudo`; it asks for your password when needed.
 
@@ -70,7 +73,6 @@ to your next install.
 | Hide drives on desktop | yes | needs DING or dock extension | not shown anyway |
 | Trash on desktop | yes | needs DING extension | yes |
 | Ask before trash/delete | yes | no setting | yes |
-| Screen timeout | battery and AC | one value | battery and AC |
 
 ## Change the defaults
 
@@ -82,8 +84,6 @@ CLOCK_TOOLTIP_FORMAT=%A, %Y-%m-%d %l:%M %p
 KDE_CLOCK_DATE_FORMAT=ddd yyyy-MM-dd
 LOCK_TIME_FORMAT=%l:%M %p
 LOCK_DATE_FORMAT=%A, %d %b %Y
-SCREEN_OFF_BATTERY_MIN=5
-SCREEN_OFF_AC_MIN=7
 THUMBNAIL_LIMIT_BYTES=1073741824
 THUMBNAIL_THREADS=4
 ```
@@ -97,7 +97,7 @@ THUMBNAIL_THREADS=4
   and each user's desktop settings to `~/.local/state/linux-helpers/`.
   There is no automatic undo. To restore desktop settings:
   `dconf load / < ~/.local/state/linux-helpers/dconf-backup-DATE.ini`
-- **Arch / CachyOS:** tick "Update all system packages" before installing apps,
+- **Arch / CachyOS:** use the "Update system" tool before installing apps,
   so the package lists are current.
 - **Hibernation** depends on your hardware and boot loader. It will not work
   with Secure Boot on. Test it with nothing unsaved open.

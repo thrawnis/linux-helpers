@@ -21,21 +21,23 @@ PROFILE = Path.home() / ".config/linux-helpers/profile"
 
 def query():
     out = subprocess.run([SCRIPT, "--porcelain"], capture_output=True, text=True, check=True).stdout
-    system, tasks = None, []
+    system, tasks, tools = None, [], []
     for line in out.splitlines():
         kind, *fields = line.split("\t")
         if kind == "SYSTEM":
             system = dict(zip(("name", "family", "desktop"), fields))
         elif kind == "TASK":
             tasks.append(dict(zip(("id", "category", "title", "bulk", "why"), fields)))
-    return system, tasks
+        elif kind == "TOOL":
+            tools.append(dict(zip(("id", "title", "root", "why"), fields)))
+    return system, tasks, tools
 
 
 class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="Linux Helpers")
         self.set_default_size(760, 720)
-        self.system, self.tasks = query()
+        self.system, self.tasks, tools = query()
         self.checks = {}
         self.proc = None
 
@@ -45,6 +47,21 @@ class Window(Gtk.Window):
         header.set_markup("<b>{}</b>  ·  desktop: {}".format(
             GLib.markup_escape_text(self.system["name"]), GLib.markup_escape_text(self.system["desktop"])))
         root.pack_start(header, False, False, 0)
+
+        frame = Gtk.Frame(label="Tools (run straight away)")
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=5,
+                           column_spacing=6, row_spacing=6, margin=8)
+        self.tool_buttons = []
+        for tool in tools:
+            button = Gtk.Button(label=tool["title"])
+            button.set_sensitive(not tool["why"])
+            button.set_tooltip_text(tool["why"] or None)
+            button.connect("clicked", self.run_tool, tool)
+            flow.add(button)
+            if not tool["why"]:
+                self.tool_buttons.append(button)
+        frame.add(flow)
+        root.pack_start(frame, False, False, 0)
 
         bar = Gtk.Box(spacing=6)
         for label, handler in (("Select all", lambda *_: self.set_all(True)),
@@ -120,27 +137,37 @@ class Window(Gtk.Window):
         buf.insert(buf.get_end_iter(), text)
         self.log.scroll_to_mark(buf.create_mark(None, buf.get_end_iter(), False), 0, False, 0, 0)
 
-    def command(self, ids, dry):
+    def command(self, ids, dry, needs_root=True):
         env = ["LH_GUI=1", f"LH_DESKTOP={self.system['desktop']}"]
         cmd = ["env", *env, SCRIPT, "--run", ",".join(ids)]
         if dry:
             return cmd + ["--dry-run"]
-        if os.geteuid() != 0:
+        if needs_root and os.geteuid() != 0:
             if not shutil.which("pkexec"):
                 return None
             cmd.insert(0, "pkexec")  # one graphical password prompt for the run
         return cmd
+
+    def set_busy(self, busy):
+        for button in [self.run_button, *self.tool_buttons]:
+            button.set_sensitive(not busy)
 
     def run(self, *_):
         ids = self.selected()
         if not ids:
             self.append("Nothing selected.\n")
             return
-        cmd = self.command(ids, self.dry.get_active())
+        self.start(ids)
+
+    def run_tool(self, _button, tool):
+        self.start([tool["id"]], tool["root"] == "1")
+
+    def start(self, ids, needs_root=True):
+        cmd = self.command(ids, self.dry.get_active(), needs_root)
         if cmd is None:
             self.append("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.\n")
             return
-        self.run_button.set_sensitive(False)
+        self.set_busy(True)
         self.log.get_buffer().set_text("")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
@@ -159,7 +186,7 @@ class Window(Gtk.Window):
         if code in (126, 127):
             self.append("Authorization was cancelled or failed.\n")
         self.proc = None
-        self.run_button.set_sensitive(True)
+        self.set_busy(False)
 
     def prompt(self, proc, kind, prompt, default):
         dialog = Gtk.Dialog(title="Linux Helpers", transient_for=self, modal=True)

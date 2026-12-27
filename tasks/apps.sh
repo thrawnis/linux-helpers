@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # Native packages where the distro or vendor ships them, Flatpak otherwise.
 
+task drive-tools "Apps" "Drive and partition utilities" pkg
 task app-discover "Apps" "Discover software center" pkg
 task app-brave "Apps" "Brave Browser" pkg
 task app-libreoffice "Apps" "LibreOffice" pkg
@@ -157,4 +158,8 @@ Categories=Graphics;Engineering;
 DESKTOP
     fi
     rm -rf "$tmp"
+}
+
+task_drive_tools() {
+    pkg_install gparted gnome-disk-utility smartmontools ncdu exfatprogs "$(pkg_pick ntfs-3g ntfs-3g ntfs-3g ntfs-3g)" dosfstools
 }

@@ -12,22 +12,30 @@ CLOCK_FORMAT='%a %Y-%m-%d %l:%M %p'
 CLOCK_TOOLTIP_FORMAT='%A, %Y-%m-%d %l:%M %p'
 LOCK_TIME_FORMAT='%l:%M %p'
 LOCK_DATE_FORMAT='%A, %d %b %Y'
-SCREEN_OFF_BATTERY_MIN=5
-SCREEN_OFF_AC_MIN=7
 THUMBNAIL_LIMIT_BYTES=1073741824
 THUMBNAIL_THREADS=4
 
 declare -a TASK_IDS=()
-declare -A TASK_CAT=() TASK_TITLE=() TASK_REQ=() TASK_BULK=()
+declare -A TASK_CAT=() TASK_TITLE=() TASK_REQ=() TASK_BULK=() TASK_TOOL=() TASK_ROOT=()
 
 # task ID "Category" "Title" [requirement] [bulk: 1|0]
-# bulk=0 keeps a task out of "select all" (risky, or needs your input).
+# bulk=0 keeps a task out of "select all" (risky).
 task() {
     TASK_IDS+=("$1")
     TASK_CAT[$1]=$2
     TASK_TITLE[$1]=$3
     TASK_REQ[$1]=${4:-}
     TASK_BULK[$1]=${5:-1}
+    TASK_TOOL[$1]=0
+    TASK_ROOT[$1]=1
+}
+
+# tool ID "Title" [requirement] [needs root: 1|0]
+# A one-off action with its own button: never ticked, saved or bulk-selected.
+tool() {
+    task "$1" Tools "$2" "${3:-}" 0
+    TASK_TOOL[$1]=1
+    TASK_ROOT[$1]=${4:-1}
 }
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
@@ -96,7 +104,7 @@ load_config() {
                 [[ $value != *\'* ]] && printf -v "$key" '%s' "$value" ;;
             KDE_CLOCK_DATE_FORMAT)
                 [[ $value =~ ^[A-Za-z0-9\ .,:/|_-]*$ ]] && KDE_CLOCK_DATE_FORMAT=$value ;;
-            SCREEN_OFF_BATTERY_MIN|SCREEN_OFF_AC_MIN|THUMBNAIL_LIMIT_BYTES|THUMBNAIL_THREADS)
+            THUMBNAIL_LIMIT_BYTES|THUMBNAIL_THREADS)
                 [[ $value =~ ^[0-9]+$ ]] && printf -v "$key" '%s' "$value" ;;
         esac
     done <"$file"
@@ -300,14 +308,16 @@ run_tasks() {
     done
     SELECTED="$*"
     if has_task power-button-off && has_task power-button-hibernate; then
-        die "Choose either 'power button does nothing' or 'power button and lid hibernate', not both."
+        die "Choose either 'disable physical power button' or 'power button and lid hibernate', not both."
     fi
     LH_STATE=$(mktemp -d)
     LH_NOTES=$LH_STATE/notes
 
     # Keep sudo alive so long installs do not stop for a password halfway.
     local keepalive=""
-    if ((!LH_DRY && EUID != 0)); then
+    local need_root=0
+    for id in "$@"; do ((TASK_ROOT[$id])) && need_root=1; done
+    if ((!LH_DRY && EUID != 0 && need_root)); then
         sudo -v || die "sudo access is required"
         ( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) &
         keepalive=$!

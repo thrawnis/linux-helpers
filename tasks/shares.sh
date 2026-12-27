@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # NFS and CIFS/SMB shares, kept as tagged lines in /etc/fstab.
 
-task shares "Drives" "Manage NFS / SMB network shares (add, mount, remove)" "" 0
+tool shares "Network shares (NFS / SMB)"
 
 SHARE_TAG="# linux-helpers:"
 

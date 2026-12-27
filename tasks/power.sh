@@ -3,9 +3,9 @@
 
 task suspend "Power" "Enable standby/suspend"
 task hibernate "Power" "Enable hibernation (edits swap and boot loader)" "" 0
-task screen-timeout "Power" "Screen off: 5 min on battery, 7 min plugged in" cinnamon,gnome,kde
+tool power-settings "Open power settings" cinnamon,gnome,kde 0
 task power-button-hibernate "Power" "Power button and lid close hibernate" "" 0
-task power-button-off "Power" "Power button does nothing" "" 0
+task power-button-off "Power" "Disable physical power button" "" 0
 
 task_suspend() {
     as_root systemctl unmask sleep.target suspend.target
@@ -153,25 +153,20 @@ RULES
     note "Reboot, then test once with 'systemctl hibernate' while nothing unsaved is open."
 }
 
-task_screen_timeout() {
-    local battery=$((SCREEN_OFF_BATTERY_MIN * 60)) ac=$((SCREEN_OFF_AC_MIN * 60)) profile
+# Opens the desktop's own Power Management window, as the desktop's user.
+task_power_settings() {
+    local cmd=()
     case $DESKTOP in
-        cinnamon)
-            local s=org.cinnamon.settings-daemon.plugins.power
-            gset $s sleep-display-battery $battery
-            gset $s sleep-display-ac $ac ;;
-        gnome)
-            gset org.gnome.desktop.session idle-delay "uint32 $ac"
-            note "GNOME has one screen timeout for battery and mains; it is set to $SCREEN_OFF_AC_MIN minutes." ;;
-        kde)
-            for profile in AC Battery LowBattery; do
-                local secs=$battery
-                [[ $profile == AC ]] && secs=$ac
-                kset powerdevilrc "$profile/Display" TurnOffDisplayWhenIdle true
-                kset powerdevilrc "$profile/Display" TurnOffDisplayIdleTimeoutSec $secs
-            done
-            note "Log out and in for KDE power settings to apply." ;;
+        cinnamon) cmd=(cinnamon-settings power) ;;
+        gnome) cmd=(gnome-control-center power) ;;
+        kde) cmd=(systemsettings kcm_powerdevilprofilesconfig) ;;
     esac
+    if ((!LH_DRY)); then
+        [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] || skip "no graphical session; open it from your desktop"
+        have "${cmd[0]}" || skip "${cmd[0]} is not installed"
+    fi
+    # Detached, with every output closed, so we do not wait for the window.
+    as_user "$TARGET_USER" sh -c 'setsid "$@" >/dev/null 2>&1 3>&- </dev/null &' _ "${cmd[@]}"
 }
 
 # _logind ACTION_FOR_BUTTON [ACTION_FOR_LID]

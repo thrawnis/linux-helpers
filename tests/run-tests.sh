@@ -89,4 +89,11 @@ check "lock clock is off on KDE" test -n "$(unavailable kde lock-clock)"
 check "panel centering is off on GNOME" test -n "$(unavailable gnome panel-center)"
 check "panel clock is on for GNOME" test -z "$(unavailable gnome panel-clock)"
 
+# Menu layout
+rows() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' '$1 == "TASK" {print $3}'; }
+check "each section heading appears once" test -z "$(rows | uniq | sort | uniq -d)"
+check "tools are not in the checklist" bash -c "! '$ROOT/linux-helpers' --porcelain | grep -qP '^TASK\t(update|hostname|ntp|shares|power-settings)\t'"
+printf 'update\nscreen-timeout\nneedrestart\n' >"$T/profile"
+check "old profiles still load" "$ROOT/linux-helpers" --dry-run --profile "$T/profile"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

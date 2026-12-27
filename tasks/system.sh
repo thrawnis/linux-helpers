@@ -1,13 +1,13 @@
 # shellcheck shell=bash
 
-task update "System" "Update all system packages (and Flatpaks)" pkg
+tool update "Update system" pkg
 task common-tools "System" "Install common utilities (net-tools, curl, git, htop...)" pkg
 task needrestart "System" "Install needrestart" pkg
 task ssh-server "System" "Install and enable SSH server" pkg
 task ssh-root "System" "Allow root login over SSH (security risk)" pkg 0
 task firewall "System" "Install and enable firewall (ufw)" pkg
-task hostname "System" "Change computer name" "" 0
-task ntp "System" "Configure time sync (NTP) and time zone" "" 0
+tool hostname "Change computer name"
+tool ntp "Time sync and time zone"
 task guest-agent "System" "Install VM guest agent (Proxmox/QEMU, VMware...)" pkg
 
 task_update() {

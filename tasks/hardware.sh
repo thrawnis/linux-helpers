@@ -6,7 +6,6 @@ task numlock "Hardware" "Num Lock on at boot"
 task usb-wake "Hardware" "Stop USB keyboards and mice waking the computer"
 task fonts "Display" "Fix font smoothing"
 task heic "Display" "HEIC/HEIF image support" pkg
-task drive-tools "Drives" "Drive and partition utilities" pkg
 
 task_wifi_switch() {
     have nmcli || skip "needs NetworkManager"
@@ -147,8 +146,4 @@ task_heic() {
             note "Fedora needs RPM Fusion's libheif-freeworld to open iPhone (HEVC) photos." ;;
         suse) pkg_install libheif1 gdk-pixbuf-loader-libheif ;;
     esac
-}
-
-task_drive_tools() {
-    pkg_install gparted gnome-disk-utility smartmontools ncdu exfatprogs "$(pkg_pick ntfs-3g ntfs-3g ntfs-3g ntfs-3g)" dosfstools
 }

@@ -35,7 +35,9 @@ USAGE
 
 list_tasks() {
     local id last=""
-    for id in "${TASK_IDS[@]}"; do
+    local tool
+    for tool in 0 1; do for id in "${TASK_IDS[@]}"; do
+        [[ ${TASK_TOOL[$id]} == "$tool" ]] || continue
         if [[ ${TASK_CAT[$id]} != "$last" ]]; then
             last=${TASK_CAT[$id]}
             printf '\n%s\n' "$last"
@@ -43,7 +45,7 @@ list_tasks() {
         local reason
         reason=$(task_unavailable "$id")
         printf '  %-20s %s%s\n' "$id" "${TASK_TITLE[$id]}" "${reason:+  [not available: $reason]}"
-    done
+    done; done
 }
 
 porcelain() {
@@ -51,7 +53,11 @@ porcelain() {
     printf 'SYSTEM\t%s\t%s\t%s\n' "$DISTRO_NAME" "$DISTRO_FAMILY" "$DESKTOP"
     for id in "${TASK_IDS[@]}"; do
         reason=$(task_unavailable "$id")
-        printf 'TASK\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason"
+        if ((TASK_TOOL[$id])); then
+            printf 'TOOL\t%s\t%s\t%s\t%s\n' "$id" "${TASK_TITLE[$id]}" "${TASK_ROOT[$id]}" "$reason"
+        else
+            printf 'TASK\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason"
+        fi
     done
 }
 
@@ -72,7 +78,7 @@ DESKTOP
 }
 
 main() {
-    local mode=menu selection="" id
+    local mode=menu selection="" id from_profile=""
     while (($#)); do
         case $1 in
             --gui) mode=gui ;;
@@ -81,7 +87,7 @@ main() {
             --all) mode=all ;;
             --run) mode=run; selection=${2:?--run needs task IDs}; shift ;;
             --profile)
-                mode=run
+                mode=run from_profile=1
                 [[ -r ${2:?--profile needs a file} ]] || die "Cannot read profile: $2"
                 selection=$(grep -v '^[[:space:]]*\(#\|$\)' "$2" | paste -sd, -)
                 shift ;;
@@ -109,6 +115,15 @@ main() {
         run)
             local ids=()
             IFS=, read -ra ids <<<"$selection"
+            if [[ -n $from_profile ]]; then
+                # A profile from an older version may name things that have since gone.
+                local keep=()
+                for id in "${ids[@]}"; do
+                    if [[ -n ${TASK_TITLE[$id]:-} && ${TASK_TOOL[$id]} == 0 ]]; then keep+=("$id")
+                    else echo "Ignoring '$id' from the profile: not a setup task" >&2; fi
+                done
+                ids=("${keep[@]}")
+            fi
             run_tasks "${ids[@]}" ;;
         menu) run_menu ;;
     esac
