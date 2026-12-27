@@ -250,6 +250,9 @@ check_web_search() {
 check_flatpak_menu() {
     [[ -x $LH_SYSROOT$_FLATPAK_SYNC ]] && systemctl is-enabled --quiet linux-helpers-flatpak-menu.path
 }
+check_flatpak_mnt() {
+    _file_has /var/lib/flatpak/overrides/global '^filesystems=(.*;)?/mnt(;|$)'
+}
 check_file_shortcuts() {
     case $DESKTOP in
         cinnamon) _gs_is org.nemo.preferences.menu-config selection-menu-make-link true ;;

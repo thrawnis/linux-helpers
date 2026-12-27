@@ -2,6 +2,7 @@
 # Getting Flatpak apps into the app menu, and "create a shortcut" on right-click.
 
 task flatpak-menu "Shortcuts" "Always list Flatpak apps in the app menu (then right-click to pin)" cinnamon,gnome,kde
+task flatpak-mnt "Shortcuts" "Let Flatpak apps open files in /mnt (e.g. network shares)" pkg 0
 task file-shortcuts "Shortcuts" "Right-click a file or folder to create a shortcut to it" cinnamon,gnome,kde
 
 _FLATPAK_SYNC=/usr/local/lib/linux-helpers/flatpak-menu-sync
@@ -46,6 +47,20 @@ task_flatpak_menu() {
         gnome) note "To pin an app: right-click it in the app grid > Pin to Dash." ;;
         kde) note "To pin an app: right-click it in the menu > Pin to Task Manager or Add to Desktop." ;;
     esac
+}
+
+# Flatpak apps are sandboxed and normally cannot see /mnt, so opening or
+# dragging in a file from a share mounted there fails.
+task_flatpak_mnt() {
+    have flatpak || ((LH_DRY)) || skip "Flatpak is not installed"
+    # Apps installed for everyone...
+    as_root flatpak override --filesystem=/mnt
+    # ...and apps a single user installed.
+    local user
+    for user in $(human_users); do
+        as_user "$user" flatpak override --user --filesystem=/mnt || problem "could not set access for $user"
+    done
+    note "Restart any open Flatpak app. Every Flatpak app can now read and change files in /mnt."
 }
 
 task_file_shortcuts() {

@@ -80,6 +80,12 @@ to your next install.
   in your app menu as soon as they are installed, and removes them when they go.
 - **Pinning:** your desktop already does this from the menu's right-click:
   *Add to panel* (Cinnamon), *Pin to Dash* (GNOME), *Pin to Task Manager* (KDE).
+- **Files in `/mnt`:** Flatpak apps are sandboxed and cannot normally see
+  `/mnt`, where network shares are mounted by default. One item grants all your
+  Flatpak apps read and write access to it. It does not fix drag and drop in
+  Wayland sessions with X11-only apps; use the app's Import or Open instead.
+  To undo: `sudo flatpak override --nofilesystem=/mnt`, and the same with
+  `--user` (without `sudo`).
 - **File and folder shortcuts:** turns on *Make Link* (Nemo) or *Create Link*
   (GNOME Files), and adds *Create Shortcut* to Dolphin. A shortcut is a
   symbolic link: move it anywhere, but it breaks if the original is moved.
