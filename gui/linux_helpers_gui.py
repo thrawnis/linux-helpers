@@ -301,6 +301,7 @@ class Window(Gtk.Window):
         self.set_busy(True)
         self.card.hide()
         self.states = {}
+        self.log_file = None
         self.quiet = ids == ["power-settings"]  # its window opening says enough
         self.dry_run = self.dry.get_active()  # a preview must not untick anything
         self.log.get_buffer().set_text("")
@@ -317,6 +318,8 @@ class Window(Gtk.Window):
                 _, kind, prompt, default = line.rstrip("\n").split("\t", 3)
                 GLib.idle_add(self.prompt, proc, kind, prompt, default)
             else:
+                if line.startswith("Log file: "):
+                    self.log_file = line[len("Log file: "):].rstrip("\n")
                 GLib.idle_add(self.append, line)
         GLib.idle_add(self.finished, proc.wait())
 
@@ -334,6 +337,16 @@ class Window(Gtk.Window):
         style, headline, detail = outcome(code, self.states, self.dry_run)
         if not (self.quiet and style == "good"):
             self.announce(style, headline, detail)
+        if self.log_file and not self.quiet:
+            self.open_log(self.log_file)
+
+    def open_log(self, path):
+        try:
+            subprocess.Popen(["xdg-open", path], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as error:
+            self.append(f"Could not open the log: {error}\n")
         self.refresh()
 
     def prompt(self, proc, kind, prompt, default):

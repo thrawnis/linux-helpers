@@ -185,4 +185,17 @@ check "Synology Drive .deb install is detected" test "$(state app-synology)" = "
 touch "$T/st/usr/share/applications/bambu-studio.desktop"
 check "app with only a menu entry is detected" test "$(state app-bambu)" = "done"
 
+# The log opens after a run on a desktop, and not in a text-only session.
+mkdir -p "$T/ob"; printf '#!/bin/sh\necho "$1" >>"%s/opened"\n' "$T" >"$T/ob/xdg-open"; chmod +x "$T/ob/xdg-open"
+opened() {
+    rm -f "$T/opened"
+    env -u DISPLAY -u WAYLAND_DISPLAY "$@" PATH="$T/ob:$PATH" LH_LOG_DIR="$T/openlog" SUDO_USER=nobody \
+        "$ROOT/linux-helpers" --dry-run --run needrestart >/dev/null 2>&1
+    sleep 1; cat "$T/opened" 2>/dev/null
+}
+if ((EUID != 0)); then
+    check "log opens after a run" grep -q '\.log$' <<<"$(opened DISPLAY=:0)"
+    check "no viewer without a desktop" test -z "$(opened LH_X=1)"
+fi
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

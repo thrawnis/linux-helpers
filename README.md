@@ -122,6 +122,9 @@ step marked `completed`, `FAILED`, `skipped` or `not run`. Passwords are never
 logged. In the GUI, completed steps are unticked after the run, so
 failed and skipped ones stay ticked for another try. A dry run unticks nothing.
 
+The log file opens in your text viewer when a run finishes, from the GUI or a
+terminal on the desktop (not over SSH, and not for *Open power settings*).
+
 While a run is in progress the GUI greys out the selections, then shows a large
 *Successful!* or *Error* message.
 

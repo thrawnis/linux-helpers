@@ -402,6 +402,20 @@ log_only() {
 has_task() { [[ " $SELECTED " == *" $1 "* ]]; }
 
 # Printed when a run ends, including after errors and Ctrl+C.
+# Show the finished log in the desktop's text viewer. The GUI does this itself,
+# and a text-only session (SSH, console) has nothing to open it with.
+_open_log() {
+    ((LH_GUI)) && return 0
+    [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} && $SELECTED != power-settings ]] || return 0
+    have xdg-open || return 0
+    local as=()
+    if ((EUID == 0)); then   # never open a viewer as root
+        [[ $TARGET_USER != root ]] || return 0
+        as=(runuser -u "$TARGET_USER" --)
+    fi
+    "${as[@]}" xdg-open "$LH_LOG" </dev/null >/dev/null 2>&1 8>&- 9>&- &
+}
+
 _report() {
     local rc=$? id state done_n=0 failed_n=0
     trap - EXIT
@@ -427,6 +441,7 @@ _report() {
         # Close our end and let the log catch up before returning.
         exec 1>&8 2>&9
         wait "$LOGGER" 2>/dev/null
+        _open_log
     fi
     rm -rf "$LH_STATE"
     exit "$rc"
