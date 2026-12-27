@@ -20,12 +20,13 @@ _swap_on_disk() { swapon --show=NAME,TYPE,SIZE --noheadings --bytes 2>/dev/null 
 # does, the kernel refuses to hibernate. Password managers are the usual ones.
 _secretmem_users() {
     local proc="$LH_SYSROOT/proc" path
+    # Other users' programs cannot be read without root; that is not a failure.
     {
-        grep -ls secretmem "$proc"/[0-9]*/maps
-        find "$proc"/[0-9]*/fd -lname '*secretmem*' 2>/dev/null
+        grep -ls secretmem "$proc"/[0-9]*/maps || true
+        find "$proc"/[0-9]*/fd -lname '*secretmem*' 2>/dev/null || true
     } | while IFS= read -r path; do
         path=${path#"$proc"/}
-        cat "$proc/${path%%/*}/comm" 2>/dev/null
+        cat "$proc/${path%%/*}/comm" 2>/dev/null || true
     done | sort -u | paste -sd, -
 }
 
