@@ -149,6 +149,15 @@ polkit.addRule(function(action, subject) {
     }
 });
 RULES
+    # Older polkit (Mint 21, Ubuntu 22.04) ignores rules.d and reads these.
+    if [[ -d $LH_SYSROOT/etc/polkit-1/localauthority ]]; then
+        write_file /etc/polkit-1/localauthority/50-local.d/linux-helpers-hibernate.pkla <<'PKLA'
+[Show Hibernate to logged-in users]
+Identity=unix-user:*
+Action=org.freedesktop.login1.hibernate;org.freedesktop.login1.hibernate-multiple-sessions
+ResultActive=yes
+PKLA
+    fi
     as_root systemctl unmask hibernate.target
     needs_reboot "Hibernation is set up at the next start."
     note "Reboot, then test once with 'systemctl hibernate' while nothing unsaved is open."
