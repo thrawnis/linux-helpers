@@ -39,6 +39,7 @@ class Window(Gtk.Window):
         self.set_default_size(760, 720)
         self.system, self.tasks, tools = query()
         self.checks = {}
+        self.ticks = {}  # the ✓ column, left of each checkbox
         self.proc = None
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
@@ -85,11 +86,16 @@ class Window(Gtk.Window):
                 label = Gtk.Label(xalign=0, margin_top=8)
                 label.set_markup("<b>{}</b>".format(GLib.markup_escape_text(category)))
                 listing.pack_start(label, False, False, 0)
-            check = Gtk.CheckButton(margin_start=12)
+            check = Gtk.CheckButton()
             check.add(Gtk.Label(xalign=0))
             check.set_sensitive(not task["why"])
-            listing.pack_start(check, False, False, 0)
+            row = Gtk.Box(spacing=4)
+            tick = Gtk.Label(width_chars=2)  # keeps its width when empty, so boxes line up
+            row.pack_start(tick, False, False, 0)
+            row.pack_start(check, False, False, 0)
+            listing.pack_start(row, False, False, 0)
             self.checks[task["id"]] = check
+            self.ticks[task["id"]] = tick
             self.mark(task)
         scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
         scroll.add(listing)
@@ -122,10 +128,11 @@ class Window(Gtk.Window):
         check = self.checks[task["id"]]
         text = GLib.markup_escape_text(task["title"] + (f"  ({task['why']})" if task["why"] else ""))
         done = task.get("state") == "done"
-        if done:
-            text += '  <span foreground="#2e7d32"><b>✓</b></span>'
         check.get_child().set_markup(text)
-        check.set_tooltip_text("Already set up" if done else None)
+        tick = self.ticks[task["id"]]
+        tick.set_markup('<span foreground="#2e7d32"><b>✓</b></span>' if done else "")
+        for widget in (tick, check):
+            widget.set_tooltip_text("Already set up" if done else None)
 
     def refresh(self):
         """Re-check in the background, so the window stays responsive."""

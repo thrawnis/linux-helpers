@@ -47,7 +47,7 @@ run_menu() {
             ((TASK_TOOL[$id])) && mark='>'
             ((i == cur)) && ptr=">"
             [[ -n ${why[i]} ]] && mark=- extra=" (${why[i]})"
-            printf '%s [%s] %s %-12.12s %s%s\n' "$ptr" "$mark" "${already[i]}" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "$extra"
+            printf '%s %s [%s] %-12.12s %s%s\n' "$ptr" "${already[i]}" "$mark" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "$extra"
         done
         printf '\n%d selected (%d/%d) %s\n' "$count" $((cur + 1)) "$n" "$msg"
         msg=""
