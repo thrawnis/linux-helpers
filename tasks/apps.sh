@@ -1,20 +1,20 @@
 # shellcheck shell=bash
 # Native packages where the distro or vendor ships them, Flatpak otherwise.
 
-task drive-tools "Apps" "Drive and partition utilities" pkg
-task app-discover "Apps" "Discover software center" pkg
-task app-brave "Apps" "Brave Browser" pkg
-task app-libreoffice "Apps" "LibreOffice" pkg
-task app-vscode "Apps" "Visual Studio Code" pkg
-task app-audacity "Apps" "Audacity" pkg
 task app-7zip "Apps" "7-Zip" pkg
-task app-plex "Apps" "Plex desktop client (Flatpak)" pkg
-task app-makemkv "Apps" "MakeMKV (Flatpak)" pkg
+task app-audacity "Apps" "Audacity" pkg
 task app-bambu "Apps" "Bambu Studio (Flatpak)" pkg
+task app-brave "Apps" "Brave Browser" pkg
+task app-discover "Apps" "Discover software center" pkg
+task drive-tools "Apps" "Drive and partition utilities" pkg
+task app-libreoffice "Apps" "LibreOffice" pkg
+task app-makemkv "Apps" "MakeMKV (Flatpak)" pkg
+task app-bedrock "Apps" "Minecraft Bedrock (unofficial launcher, Flatpak)" pkg
+task app-minecraft "Apps" "Minecraft Java launcher (Flatpak)" pkg
+task app-plex "Apps" "Plex desktop client (Flatpak)" pkg
 task app-snapmaker "Apps" "Snapmaker Orca (official GitHub release)" pkg
 task app-synology "Apps" "Synology Drive Client (Flatpak)" pkg
-task app-minecraft "Apps" "Minecraft Java launcher (Flatpak)" pkg
-task app-bedrock "Apps" "Minecraft Bedrock (unofficial launcher, Flatpak)" pkg
+task app-vscode "Apps" "Visual Studio Code" pkg
 
 # Some Arch-based distros (CachyOS, EndeavourOS) ship AUR-style packages.
 _arch_or_flatpak() {

@@ -166,4 +166,7 @@ mkdir "$T/files"; echo hi >"$T/files/my doc"
 sh "$ROOT/lib/make-shortcut" "$T/files/my doc"; sh "$ROOT/lib/make-shortcut" "$T/files/my doc"
 check "shortcuts never overwrite each other" test "$(cat "$T/files/my doc - shortcut 2")" = hi
 
+apps() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' '$1 == "TASK" && $3 == "Apps" {print $4}'; }
+check "apps are listed alphabetically" test "$(apps)" = "$(apps | LC_ALL=C sort -f)"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))
