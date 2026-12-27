@@ -59,6 +59,19 @@ Run it as your normal user, not with `sudo`; it asks for your password when need
 "Save selection" writes to `~/.config/linux-helpers/profile`. Copy that file
 to your next install.
 
+## Desktop differences
+
+| Task | Cinnamon | GNOME | KDE Plasma |
+| --- | --- | --- | --- |
+| Taskbar clock | custom format | 12/24h, weekday, date | custom date, 12/24h |
+| Clock tooltip | yes | no | no |
+| Lock screen clock | custom format | 12/24h only | no |
+| Center taskbar icons | yes | no taskbar | yes |
+| Hide drives on desktop | yes | needs DING or dock extension | not shown anyway |
+| Trash on desktop | yes | needs DING extension | yes |
+| Ask before trash/delete | yes | no setting | yes |
+| Screen timeout | battery and AC | one value | battery and AC |
+
 ## Change the defaults
 
 Create `~/.config/linux-helpers/config` with any of these:
@@ -66,6 +79,7 @@ Create `~/.config/linux-helpers/config` with any of these:
 ```ini
 CLOCK_FORMAT=%a %Y-%m-%d %l:%M %p
 CLOCK_TOOLTIP_FORMAT=%A, %Y-%m-%d %l:%M %p
+KDE_CLOCK_DATE_FORMAT=ddd yyyy-MM-dd
 LOCK_TIME_FORMAT=%l:%M %p
 LOCK_DATE_FORMAT=%A, %d %b %Y
 SCREEN_OFF_BATTERY_MIN=5
@@ -76,9 +90,8 @@ THUMBNAIL_THREADS=4
 
 ## Good to know
 
-- **Desktop tweaks are Cinnamon only** for now. On KDE (the CachyOS default)
-  or GNOME they show as unavailable. System, hardware, app and share tasks
-  still work.
+- **Desktops:** Cinnamon, GNOME and KDE Plasma 6. Tasks your desktop cannot do
+  are shown as unavailable. See the table below.
 - **"All users"** means every existing login account, plus the default for new ones.
 - **Backups:** changed system files are copied to `/var/backups/linux-helpers/`,
   and each user's desktop settings to `~/.local/state/linux-helpers/`.

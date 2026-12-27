@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 
 task wifi-switch "Hardware" "Turn Wi-Fi off while a network cable is connected"
-task touchpad "Hardware" "Disable touchpad while a mouse is connected" desktop
+task touchpad "Hardware" "Disable touchpad while a mouse is connected" cinnamon,gnome,kde
 task numlock "Hardware" "Num Lock on at boot"
 task usb-wake "Hardware" "Stop USB keyboards and mice waking the computer"
 task fonts "Display" "Fix font smoothing"
@@ -56,7 +56,9 @@ task_touchpad() {
     case $DESKTOP in
         cinnamon) gset org.cinnamon.desktop.peripherals.touchpad send-events "'disabled-on-external-mouse'" ;;
         gnome) gset org.gnome.desktop.peripherals.touchpad send-events "'disabled-on-external-mouse'" ;;
-        *) skip "only Cinnamon and GNOME are handled" ;;
+        kde)
+            kset kcminputrc Libinput/Defaults/Touchpad DisableEventsOnExternalMouse true
+            note "Log out and in for the touchpad setting to apply." ;;
     esac
 }
 
@@ -69,6 +71,9 @@ task_numlock() {
             done=1 ;;
         gnome)
             gset org.gnome.desktop.peripherals.keyboard numlock-state true
+            done=1 ;;
+        kde)
+            kset kcminputrc Keyboard NumLock 0   # 0 means on
             done=1 ;;
     esac
     # The login screen is separate from the desktop.
@@ -119,6 +124,15 @@ XML
         gset $s antialiasing "'rgba'"
         gset $s hinting "'slight'"
         gset $s rgba-order "'rgb'"
+    elif [[ $DESKTOP == gnome ]]; then
+        local s=org.gnome.desktop.interface
+        gset $s font-antialiasing "'rgba'"
+        gset $s font-hinting "'slight'"
+        gset $s font-rgba-order "'rgb'"
+    elif [[ $DESKTOP == kde ]]; then
+        kset kdeglobals General XftAntialias true
+        kset kdeglobals General XftHintStyle hintslight
+        kset kdeglobals General XftSubPixel rgb
     fi
     as_root fc-cache -f
     note "Font smoothing assumes a normal (RGB stripe) screen; log out to see the change."

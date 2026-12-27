@@ -67,4 +67,26 @@ wifi_test() {   # wifi_test ETHERNET_STATE
 check "Wi-Fi off when wired" test "$(wifi_test connected)" = off
 check "Wi-Fi on when unplugged" test "$(wifi_test unavailable)" = on
 
+# KDE panel centering, if Node is available to run it.
+if command -v node >/dev/null; then
+    check "KDE centering orders the panel" node "$ROOT/tests/plasma-mock.js" "$ROOT/lib"
+fi
+
+# Plasma login script: runs each panel script once, restarting after a reorder.
+mkdir -p "$T/plasma" "$T/state"
+echo 'one' >"$T/plasma/10-a.js"; echo 'two' >"$T/plasma/31-center-order.js"
+for c in busctl systemctl sleep; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s/plasma-calls"\n' "$c" "$T" >"$T/bin/$c"; chmod +x "$T/bin/$c"
+done
+apply() { PATH="$T/bin:$PATH" LH_PLASMA_DIR="$T/plasma" XDG_STATE_HOME="$T/state" bash "$ROOT/lib/plasma-apply"; }
+apply; apply
+check "Plasma scripts run once each" test "$(grep -c evaluateScript "$T/plasma-calls")" = 2
+check "panel restarts once after reorder" test "$(grep -c 'restart plasma' "$T/plasma-calls")" = 1
+
+# Desktop-specific tasks are only offered where they work.
+unavailable() { LH_DESKTOP=$1 "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$2" '$2 == id {print $6}'; }
+check "lock clock is off on KDE" test -n "$(unavailable kde lock-clock)"
+check "panel centering is off on GNOME" test -n "$(unavailable gnome panel-center)"
+check "panel clock is on for GNOME" test -z "$(unavailable gnome panel-clock)"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

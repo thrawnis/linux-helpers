@@ -10,10 +10,11 @@ exec 3>&1   # prompts for the GUI go here, even from inside $(...)
 source "$LH_ROOT/lib/common.sh"
 source "$LH_ROOT/lib/pkg.sh"
 source "$LH_ROOT/lib/menu.sh"
+source "$LH_ROOT/lib/kde.sh"
 
 # Registration order is run order (hibernation before the settings that use it,
 # SSH before the firewall, and so on).
-for f in system power cinnamon hardware apps shares; do
+for f in system power desktop hardware apps shares; do
     source "$LH_ROOT/tasks/$f.sh"
 done
 

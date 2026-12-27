@@ -94,6 +94,8 @@ load_config() {
         case $key in
             CLOCK_FORMAT|CLOCK_TOOLTIP_FORMAT|LOCK_TIME_FORMAT|LOCK_DATE_FORMAT)
                 [[ $value != *\'* ]] && printf -v "$key" '%s' "$value" ;;
+            KDE_CLOCK_DATE_FORMAT)
+                [[ $value =~ ^[A-Za-z0-9\ .,:/|_-]*$ ]] && KDE_CLOCK_DATE_FORMAT=$value ;;
             SCREEN_OFF_BATTERY_MIN|SCREEN_OFF_AC_MIN|THUMBNAIL_LIMIT_BYTES|THUMBNAIL_THREADS)
                 [[ $value =~ ^[0-9]+$ ]] && printf -v "$key" '%s' "$value" ;;
         esac
@@ -102,10 +104,15 @@ load_config() {
 
 # Prints why a task cannot run here, or nothing if it can.
 task_unavailable() {
-    case ${TASK_REQ[$1]} in
-        cinnamon) [[ $DESKTOP == cinnamon ]] || echo "Cinnamon desktop only" ;;
-        desktop) [[ $DESKTOP != none ]] || echo "needs a desktop" ;;
+    local req=${TASK_REQ[$1]}
+    case $req in
+        "") ;;
         pkg) [[ $DISTRO_FAMILY != unknown ]] || echo "unsupported package manager" ;;
+        *)  # comma separated list of supported desktops
+            if [[ ,$req, != *",$DESKTOP,"* ]]; then
+                req=${req//cinnamon/Cinnamon}; req=${req//gnome/GNOME}; req=${req//kde/KDE}
+                echo "${req//,/\/} only"
+            fi ;;
     esac
 }
 
@@ -132,8 +139,10 @@ as_user() {
     if [[ $user == "$(id -nu)" ]]; then
         env "${envs[@]}" "$@"
     elif ((EUID == 0)); then
+        envs+=(XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_STATE_HOME="$home/.local/state")
         runuser -u "$user" -- env "${envs[@]}" "$@"
     else
+        envs+=(XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_STATE_HOME="$home/.local/state")
         sudo -u "$user" env "${envs[@]}" "$@"
     fi
 }

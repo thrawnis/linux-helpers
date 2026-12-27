@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Installed by linux-helpers. Runs each panel script once per user, inside Plasma.
+set -u
+dir=${LH_PLASMA_DIR:-/etc/linux-helpers/plasma}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/linux-helpers
+mkdir -p "$state"
+
+for _ in $(seq 60); do
+    busctl --user status org.kde.plasmashell >/dev/null 2>&1 && break
+    sleep 1
+done
+
+restart=0
+for script in "$dir"/*.js; do
+    [[ -e $script ]] || continue
+    name=$(basename "$script" .js)
+    sum=$(sha256sum "$script" | cut -d' ' -f1)
+    [[ $(cat "$state/plasma-$name" 2>/dev/null) == "$sum" ]] && continue
+    # Give Plasma time to save newly added widgets before reordering them.
+    [[ $name == *-order ]] && sleep 3
+    busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell \
+        evaluateScript s "$(cat "$script")" >/dev/null || exit 1
+    echo "$sum" >"$state/plasma-$name"
+    [[ $name == *-order ]] && restart=1
+done
+
+# The panel reads widget order only when it starts.
+if ((restart)); then
+    sleep 2
+    systemctl --user restart plasma-plasmashell.service
+fi

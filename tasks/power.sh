@@ -3,7 +3,7 @@
 
 task suspend "Power" "Enable standby/suspend"
 task hibernate "Power" "Enable hibernation (edits swap and boot loader)" "" 0
-task screen-timeout "Power" "Screen off: 5 min on battery, 7 min plugged in" cinnamon
+task screen-timeout "Power" "Screen off: 5 min on battery, 7 min plugged in" cinnamon,gnome,kde
 task power-button-hibernate "Power" "Power button and lid close hibernate" "" 0
 task power-button-off "Power" "Power button does nothing" "" 0
 
@@ -154,12 +154,27 @@ RULES
 }
 
 task_screen_timeout() {
-    local s=org.cinnamon.settings-daemon.plugins.power
-    gset $s sleep-display-battery $((SCREEN_OFF_BATTERY_MIN * 60))
-    gset $s sleep-display-ac $((SCREEN_OFF_AC_MIN * 60))
+    local battery=$((SCREEN_OFF_BATTERY_MIN * 60)) ac=$((SCREEN_OFF_AC_MIN * 60)) profile
+    case $DESKTOP in
+        cinnamon)
+            local s=org.cinnamon.settings-daemon.plugins.power
+            gset $s sleep-display-battery $battery
+            gset $s sleep-display-ac $ac ;;
+        gnome)
+            gset org.gnome.desktop.session idle-delay "uint32 $ac"
+            note "GNOME has one screen timeout for battery and mains; it is set to $SCREEN_OFF_AC_MIN minutes." ;;
+        kde)
+            for profile in AC Battery LowBattery; do
+                local secs=$battery
+                [[ $profile == AC ]] && secs=$ac
+                kset powerdevilrc "$profile/Display" TurnOffDisplayWhenIdle true
+                kset powerdevilrc "$profile/Display" TurnOffDisplayIdleTimeoutSec $secs
+            done
+            note "Log out and in for KDE power settings to apply." ;;
+    esac
 }
 
-# _power_keys ACTION_FOR_BUTTON [ACTION_FOR_LID]
+# _logind ACTION_FOR_BUTTON [ACTION_FOR_LID]
 _logind() {
     {
         echo "[Login]"
@@ -177,18 +192,34 @@ task_power_button_hibernate() {
         skip "there is no disk swap, so hibernation would fail; select 'hibernate' too"
     fi
     _logind hibernate hibernate
-    if [[ $DESKTOP == cinnamon ]]; then
-        local s=org.cinnamon.settings-daemon.plugins.power
-        gset $s button-power "'hibernate'"
-        gset $s lid-close-ac-action "'hibernate'"
-        gset $s lid-close-battery-action "'hibernate'"
-    fi
+    case $DESKTOP in
+        cinnamon)
+            local s=org.cinnamon.settings-daemon.plugins.power
+            gset $s button-power "'hibernate'"
+            gset $s lid-close-ac-action "'hibernate'"
+            gset $s lid-close-battery-action "'hibernate'" ;;
+        gnome)
+            # GNOME leaves the lid to logind, which is configured above.
+            gset org.gnome.settings-daemon.plugins.power power-button-action "'hibernate'" ;;
+        kde)
+            local profile
+            for profile in AC Battery LowBattery; do
+                kset powerdevilrc "$profile/SuspendAndShutdown" PowerButtonAction 2
+                kset powerdevilrc "$profile/SuspendAndShutdown" LidAction 2
+            done ;;
+    esac
 }
 
 task_power_button_off() {
     _logind ignore
-    if [[ $DESKTOP == cinnamon ]]; then
-        gset org.cinnamon.settings-daemon.plugins.power button-power "'nothing'"
-    fi
+    case $DESKTOP in
+        cinnamon) gset org.cinnamon.settings-daemon.plugins.power button-power "'nothing'" ;;
+        gnome) gset org.gnome.settings-daemon.plugins.power power-button-action "'nothing'" ;;
+        kde)
+            local profile
+            for profile in AC Battery LowBattery; do
+                kset powerdevilrc "$profile/SuspendAndShutdown" PowerButtonAction 0
+            done ;;
+    esac
     note "Holding the power button still forces power off; that is done by the hardware."
 }
