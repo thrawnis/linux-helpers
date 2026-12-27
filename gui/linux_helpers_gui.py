@@ -185,6 +185,9 @@ class Window(Gtk.Window):
         self.run_button = Gtk.Button(label="Run selected")
         self.run_button.get_style_context().add_class("suggested-action")
         self.run_button.connect("clicked", self.run)
+        for check in self.checks.values():
+            check.connect("toggled", self.count_selected)
+        self.count_selected()
         bottom.pack_start(self.dry, False, False, 0)
         bottom.pack_end(self.run_button, False, False, 0)
         root.pack_start(bottom, False, False, 0)
@@ -225,6 +228,9 @@ class Window(Gtk.Window):
 
     def selected(self):
         return [i for i, c in self.checks.items() if c.get_active() and c.get_sensitive()]
+
+    def count_selected(self, *_):
+        self.run_button.set_label(f"Run selected ({len(self.selected())})")
 
     def set_all(self, state):
         for task in self.tasks:
