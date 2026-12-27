@@ -113,7 +113,7 @@ load_config() {
                 [[ $value != *\'* ]] && printf -v "$key" '%s' "$value" ;;
             KDE_CLOCK_DATE_FORMAT)
                 [[ $value =~ ^[A-Za-z0-9\ .,:/|_-]*$ ]] && KDE_CLOCK_DATE_FORMAT=$value ;;
-            THUMBNAIL_LIMIT_BYTES|THUMBNAIL_THREADS)
+            AUTO_UPDATE|THUMBNAIL_LIMIT_BYTES|THUMBNAIL_THREADS)
                 [[ $value =~ ^[0-9]+$ ]] && printf -v "$key" '%s' "$value" ;;
         esac
     done <"$file"

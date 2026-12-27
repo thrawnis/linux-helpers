@@ -137,4 +137,19 @@ check "not marked before it is set up" test -z "$(state firewall)$(state usb-wak
 echo ENABLED=yes >"$T/st/etc/ufw/ufw.conf"; touch "$T/st/etc/udev/rules.d/90-linux-helpers-usb-wake.rules"
 check "marked once set up" test "$(state firewall)$(state usb-wake)" = donedone
 
+# Self-update, between two throwaway repositories.
+g() { git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main "$@" >/dev/null 2>&1; }
+mkdir "$T/src"; cp -r "$ROOT/linux-helpers" "$ROOT/lib" "$ROOT/tasks" "$T/src/"
+g -C "$T/src" init; g -C "$T/src" add -A; g -C "$T/src" commit -m first
+g clone "$T/src" "$T/copy"
+update() { bash -c 'LH_ROOT=$1; have() { command -v "$1" >/dev/null; }; source "$1/lib/update.sh"; self_update' _ "$T/copy"; }
+no_update() { ! update; }
+check "no update when current" no_update
+echo new >"$T/src/new-file"; g -C "$T/src" add -A; g -C "$T/src" commit -m second
+check "newer version is pulled" update
+check "new file arrived" test -f "$T/copy/new-file"
+echo two >>"$T/src/new-file"; g -C "$T/src" commit -am third; echo mine >>"$T/copy/linux-helpers"
+update >/dev/null 2>&1
+check "edited copy is left alone" bash -c "grep -qx mine '$T/copy/linux-helpers' && ! grep -qx two '$T/copy/new-file'"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

@@ -114,6 +114,8 @@ class Window(Gtk.Window):
         bottom.pack_end(self.run_button, False, False, 0)
         root.pack_start(bottom, False, False, 0)
         self.connect("delete-event", self.on_close)
+        if os.environ.get("LH_UPDATE_MSG"):
+            self.append(os.environ["LH_UPDATE_MSG"] + "\n")
 
     def mark(self, task):
         """Label a checkbox, with a tick if that step is already in place."""

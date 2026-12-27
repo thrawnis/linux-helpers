@@ -74,6 +74,17 @@ to your next install.
 | Trash on desktop | yes | needs DING extension | yes |
 | Ask before trash/delete | yes | no setting | yes |
 
+## Updates
+
+When you open the menu or the GUI, the tool checks the repository it was cloned
+from and, if there is a newer version, pulls it and restarts. It leaves your
+copy alone if you have edited it, and carries on if you are offline. Scripted
+runs (`--run`, `--profile`, `--all`) never update.
+
+Because the tool runs with administrator rights, automatic updates mean anyone
+who can push to that repository can run code on your machine. To turn them off,
+add `AUTO_UPDATE=0` to the config file, or start with `--no-update`.
+
 ## What is already done
 
 A ✓ marks steps that are already in place, in the GUI, the terminal menu and
@@ -101,6 +112,7 @@ LOCK_TIME_FORMAT=%l:%M %p
 LOCK_DATE_FORMAT=%A, %d %b %Y
 THUMBNAIL_LIMIT_BYTES=1073741824
 THUMBNAIL_THREADS=4
+AUTO_UPDATE=1
 ```
 
 ## Good to know

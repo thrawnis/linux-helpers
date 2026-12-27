@@ -17,6 +17,7 @@ run_menu() {
         sel[i]=0
         why[i]=$(task_unavailable "${items[i]}")
     done
+    [[ -z ${LH_UPDATE_MSG:-} ]] || msg="(${LH_UPDATE_MSG%%$'\n'*})"
     echo "Checking what is already set up..."
     load_installed
     for ((i = 0; i < n; i++)); do
