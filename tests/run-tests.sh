@@ -96,4 +96,10 @@ check "tools are not in the checklist" bash -c "! '$ROOT/linux-helpers' --porcel
 printf 'update\nscreen-timeout\nneedrestart\n' >"$T/profile"
 check "old profiles still load" "$ROOT/linux-helpers" --dry-run --profile "$T/profile"
 
+# A numbered suggestion fills in its value; anything else is used as typed.
+suggest() { printf '%s\n' "$1" | bash -c 'source "$1/lib/common.sh"; ask_suggest P "A=a.example" "B=b.example c.example" >/dev/null; printf %s "$REPLY"' _ "$ROOT"; }
+check "suggestion number fills in servers" test "$(suggest 2)" = "b.example c.example"
+check "typed server is kept" test "$(suggest my.ntp.lan)" = my.ntp.lan
+check "empty keeps defaults" test -z "$(suggest '')"
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

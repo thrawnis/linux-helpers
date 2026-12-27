@@ -104,7 +104,12 @@ task_ntp() {
         [[ -f /usr/share/zoneinfo/$REPLY ]] || { warn "Unknown time zone: $REPLY"; return 1; }
         as_root timedatectl set-timezone "$REPLY"
     fi
-    ask "NTP servers, space separated (empty keeps the distro defaults)" "" || skip "cancelled"
+    ask_suggest "NTP servers, space separated (empty keeps the distro defaults)" \
+        "NTP Pool=0.pool.ntp.org 1.pool.ntp.org 2.pool.ntp.org 3.pool.ntp.org" \
+        "Cloudflare=time.cloudflare.com" \
+        "Google=time.google.com" \
+        "NIST (US)=time.nist.gov" \
+        "Microsoft=time.windows.com" || skip "cancelled"
     servers=$REPLY
     [[ $servers =~ ^[a-zA-Z0-9.:\ -]*$ ]] || { warn "Invalid server list"; return 1; }
     if systemctl is-active --quiet chronyd 2>/dev/null || systemctl is-active --quiet chrony 2>/dev/null; then

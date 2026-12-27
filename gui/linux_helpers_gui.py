@@ -201,7 +201,17 @@ class Window(Gtk.Window):
         area.set_spacing(8)
         area.add(Gtk.Label(label=prompt, xalign=0, wrap=True))
         widget = None
-        if kind in ("input", "password"):
+        if kind == "suggest":
+            widget = Gtk.Entry(activates_default=True, width_chars=50)
+            flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3,
+                               column_spacing=6, row_spacing=6)
+            for item in default.split("|"):
+                label, _, value = item.partition("=")
+                button = Gtk.Button(label=label, tooltip_text=value)
+                button.connect("clicked", lambda _b, v=value: widget.set_text(v))
+                flow.add(button)
+            area.add(flow)
+        elif kind in ("input", "password"):
             widget = Gtk.Entry(text=default, activates_default=True, visibility=kind == "input")
         elif kind == "choose":
             widget = Gtk.ComboBoxText()

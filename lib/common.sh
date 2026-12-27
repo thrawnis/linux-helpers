@@ -202,6 +202,25 @@ ask() {
     REPLY=${REPLY:-${2:-}}
 }
 
+# ask_suggest PROMPT "Label=value"...: free text, with choices that fill it in.
+# Empty is a valid answer.
+ask_suggest() {
+    local prompt=$1; shift
+    if ((LH_GUI)); then
+        local IFS='|'
+        _gui_ask suggest "$prompt" "$*"
+        return
+    fi
+    local i=1 item
+    echo "  $prompt"
+    for item in "$@"; do echo "    $i) ${item%%=*}: ${item#*=}"; ((i++)); done
+    read -rp "  Number, your own entry, or empty: " REPLY || return 1
+    if [[ $REPLY =~ ^[0-9]+$ ]] && ((REPLY >= 1 && REPLY <= $#)); then
+        item=${!REPLY}
+        REPLY=${item#*=}
+    fi
+}
+
 ask_secret() {
     if ((LH_GUI)); then _gui_ask password "$1" ""; return; fi
     read -rsp "  $1: " REPLY || return 1
