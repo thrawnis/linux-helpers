@@ -152,4 +152,18 @@ echo two >>"$T/src/new-file"; g -C "$T/src" commit -am third; echo mine >>"$T/co
 update >/dev/null 2>&1
 check "edited copy is left alone" bash -c "grep -qx mine '$T/copy/linux-helpers' && ! grep -qx two '$T/copy/new-file'"
 
+# Flatpak menu linking: adds, removes, and never overwrites.
+mkdir -p "$T/fp/share/applications" "$T/fp/share/icons/hicolor/48x48/apps" "$T/data/applications"
+touch "$T/fp/share/applications/a.App.desktop" "$T/fp/share/applications/b.Mine.desktop" "$T/fp/share/icons/hicolor/48x48/apps/a.App.png"
+echo custom >"$T/data/applications/b.Mine.desktop"
+sh "$ROOT/lib/flatpak-menu-sync" "$T/fp" "$T/data"
+check "Flatpak app is listed" test -L "$T/data/applications/a.App.desktop"
+check "Flatpak icon is linked" test -L "$T/data/icons/hicolor/48x48/apps/a.App.png"
+check "your own menu entry is kept" grep -qx custom "$T/data/applications/b.Mine.desktop"
+rm "$T/fp/share/applications/a.App.desktop"; sh "$ROOT/lib/flatpak-menu-sync" "$T/fp" "$T/data"
+check "removed app is delisted" test ! -L "$T/data/applications/a.App.desktop"
+mkdir "$T/files"; echo hi >"$T/files/my doc"
+sh "$ROOT/lib/make-shortcut" "$T/files/my doc"; sh "$ROOT/lib/make-shortcut" "$T/files/my doc"
+check "shortcuts never overwrite each other" test "$(cat "$T/files/my doc - shortcut 2")" = hi
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

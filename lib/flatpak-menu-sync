@@ -1,0 +1,40 @@
+#!/bin/sh
+# Installed by linux-helpers. Links Flatpak's menu entries and icons into a
+# folder every desktop already reads, so new apps show up without logging out.
+#   flatpak-menu-sync EXPORTS_DIR DATA_DIR
+src=$1/share
+dst=$2
+
+link() {   # link RELATIVE_PATH
+    target=$dst/$1
+    # Never replace a file, or a link, that someone else put there.
+    if [ -e "$target" ] || [ -L "$target" ]; then return 0; fi
+    mkdir -p "$(dirname "$target")" && ln -s "$src/$1" "$target"
+}
+
+# Drop links to apps that have been removed.
+for dir in "$dst/applications" "$dst/icons"; do
+    [ -d "$dir" ] || continue
+    find "$dir" -type l | while IFS= read -r entry; do
+        case $(readlink "$entry") in
+            "$src"/*) [ -e "$entry" ] || rm -f "$entry" ;;
+        esac
+    done
+done
+
+[ -d "$src" ] || exit 0
+cd "$src" || exit 0
+for dir in applications icons; do
+    [ -d "$dir" ] || continue
+    find "$dir" \( -name '*.desktop' -o -name '*.png' -o -name '*.svg' \) | while IFS= read -r file; do
+        link "$file"
+    done
+done
+
+# An existing icon cache would hide the new icons until rebuilt.
+if [ -f "$dst/icons/hicolor/icon-theme.cache" ] && command -v gtk-update-icon-cache >/dev/null; then
+    gtk-update-icon-cache -q -t -f "$dst/icons/hicolor"
+fi
+# Nudge desktops that watch the folder itself.
+[ -d "$dst/applications" ] && touch "$dst/applications"
+exit 0

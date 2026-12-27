@@ -74,6 +74,16 @@ to your next install.
 | Trash on desktop | yes | needs DING extension | yes |
 | Ask before trash/delete | yes | no setting | yes |
 
+## Shortcuts and pinning
+
+- **Flatpak apps in the menu:** installs a small watcher that lists Flatpak apps
+  in your app menu as soon as they are installed, and removes them when they go.
+- **Pinning:** your desktop already does this from the menu's right-click:
+  *Add to panel* (Cinnamon), *Pin to Dash* (GNOME), *Pin to Task Manager* (KDE).
+- **File and folder shortcuts:** turns on *Make Link* (Nemo) or *Create Link*
+  (GNOME Files), and adds *Create Shortcut* to Dolphin. A shortcut is a
+  symbolic link: move it anywhere, but it breaks if the original is moved.
+
 ## Updates
 
 When you open the menu or the GUI, the tool checks the repository it was cloned

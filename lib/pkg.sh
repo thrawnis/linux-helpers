@@ -51,7 +51,7 @@ flatpak_install() {
     have flatpak || pkg_install flatpak
     as_root flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     as_root flatpak install -y --noninteractive flathub "$1"
-    note "New Flatpak apps may not appear in the menu until you log out and back in."
+    note "If a new Flatpak app is missing from the menu, run 'Always list Flatpak apps in the app menu', or log out and in."
 }
 
 svc_enable() { as_root systemctl enable --now "$1"; }

@@ -245,6 +245,19 @@ check_web_search() {
     esac
 }
 
+# --- shortcuts --------------------------------------------------------------
+
+check_flatpak_menu() {
+    [[ -x $LH_SYSROOT$_FLATPAK_SYNC ]] && systemctl is-enabled --quiet linux-helpers-flatpak-menu.path
+}
+check_file_shortcuts() {
+    case $DESKTOP in
+        cinnamon) _gs_is org.nemo.preferences.menu-config selection-menu-make-link true ;;
+        gnome) _gs_is org.gnome.nautilus.preferences show-create-link true ;;
+        kde) [[ -f $LH_SYSROOT/usr/local/share/kio/servicemenus/linux-helpers-shortcut.desktop ]] ;;
+    esac
+}
+
 # --- hardware and display ---------------------------------------------------
 
 check_wifi_switch() {

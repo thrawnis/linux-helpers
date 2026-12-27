@@ -1,0 +1,11 @@
+#!/bin/sh
+# Installed by linux-helpers. Makes a shortcut (symbolic link) beside each item.
+for item in "$@"; do
+    name="$item - shortcut"
+    n=2
+    while [ -e "$name" ] || [ -L "$name" ]; do
+        name="$item - shortcut $n"
+        n=$((n + 1))
+    done
+    ln -s "$item" "$name"
+done
