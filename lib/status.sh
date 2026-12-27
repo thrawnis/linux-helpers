@@ -304,6 +304,10 @@ check_heic() {
 # --- apps -------------------------------------------------------------------
 
 check_drive_tools() { _pkg gparted gnome-disk-utility smartmontools ncdu exfatprogs ntfs-3g dosfstools; }
+check_app_docker() {
+    { _pkg docker.io || _pkg docker || _pkg docker-ce || _pkg moby-engine; } &&
+        systemctl is-enabled --quiet docker
+}
 check_app_discover() { _pkg "$(pkg_pick plasma-discover discover plasma-discover discover6)"; }
 check_app_brave() { _pkg brave-browser || _pkg brave-bin || _flatpak com.brave.Browser; }
 check_app_libreoffice() {

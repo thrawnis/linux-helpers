@@ -6,6 +6,7 @@ task app-audacity "Apps" "Audacity" pkg
 task app-bambu "Apps" "Bambu Studio (Flatpak)" pkg
 task app-brave "Apps" "Brave Browser" pkg
 task app-discover "Apps" "Discover software center" pkg
+task app-docker "Apps" "Docker and Docker Compose" pkg
 task drive-tools "Apps" "Drive and partition utilities" pkg
 task app-libreoffice "Apps" "LibreOffice" pkg
 task app-makemkv "Apps" "MakeMKV (Flatpak)" pkg
@@ -49,6 +50,28 @@ task_app_brave() {
         arch) _arch_or_flatpak brave-bin com.brave.Browser ;;
         *) flatpak_install com.brave.Browser ;;
     esac
+}
+
+# The distro's own packages: they update with the system and work on every
+# release, including Mint, which Docker's repository does not list by name.
+task_app_docker() {
+    case $DISTRO_FAMILY in
+        debian)
+            pkg_refresh
+            local compose=docker-compose
+            pkg_exists docker-compose-v2 && compose=docker-compose-v2
+            pkg_install docker.io "$compose" ;;
+        arch) pkg_install docker docker-compose docker-buildx ;;
+        fedora) pkg_install moby-engine docker-compose ;;
+        suse) pkg_install docker docker-compose ;;
+    esac
+    svc_enable docker
+    if [[ $TARGET_USER != root ]] &&
+        confirm "Let $TARGET_USER run docker without sudo? This gives that account full administrator power."; then
+        as_root usermod -aG docker "$TARGET_USER"
+        note "Log out and back in before running docker without sudo."
+    fi
+    note "Ports that Docker publishes are reachable even when the ufw firewall blocks them."
 }
 
 task_app_libreoffice() {
