@@ -24,10 +24,11 @@ Terminal checklist (works on a bare install, needs only Bash):
 ./linux-helpers
 ```
 
-Desktop window:
+Desktop window (installs Python and GTK first if they are missing, so run it
+from a terminal the first time):
 
 ```bash
-./linux-helpers --gui
+./gui.sh
 ```
 
 To add it to your applications menu:
