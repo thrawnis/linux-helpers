@@ -10,13 +10,43 @@ from pathlib import Path
 try:
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import GLib, Gtk, Pango
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk, Pango
 except (ImportError, ValueError):
     sys.exit("The GUI needs PyGObject and GTK 3. Debian/Mint: sudo apt install python3-gi gir1.2-gtk-3.0\n"
              "Arch: sudo pacman -S python-gobject gtk3")
 
 SCRIPT = str(Path(__file__).resolve().parent.parent / "linux-helpers")
 PROFILE = Path.home() / ".config/linux-helpers/profile"
+
+STYLE = b"""
+.result { border-radius: 12px; padding: 24px 40px; border: 3px solid; }
+.result label.big { font-size: 34px; font-weight: bold; }
+.result.good { background: #e8f5e9; border-color: #2e7d32; }
+.result.good label { color: #1b5e20; }
+.result.bad { background: #ffebee; border-color: #c62828; }
+.result.bad label { color: #b71c1c; }
+.result.neutral { background: #eceff1; border-color: #546e7a; }
+.result.neutral label { color: #263238; }
+"""
+
+
+def outcome(code, states, dry):
+    """What to announce after a run: (style, headline, detail)."""
+    failed = sum(s in ("FAILED", "interrupted") for s in states.values())
+    skipped = sum(s == "skipped" for s in states.values())
+    done = sum(s == "completed" for s in states.values())
+    if code in (126, 127) and not states:
+        return "neutral", "Cancelled", "Nothing was run. The password was not accepted."
+    if failed or code != 0:
+        detail = f"{failed} step(s) failed. " if failed else ""
+        return "bad", "Error", detail + "See the log below for details."
+    if dry:
+        return "neutral", "Preview complete", "Nothing was changed."
+    skip_text = f"{skipped} step(s) skipped; see the log below." if skipped else ""
+    if not done:
+        return "neutral", "Nothing changed", skip_text
+    return "good", "Successful!", skip_text
 
 
 def query():
@@ -41,6 +71,11 @@ class Window(Gtk.Window):
         self.checks = {}
         self.ticks = {}  # the ✓ column, left of each checkbox
         self.proc = None
+
+        css = Gtk.CssProvider()
+        css.load_from_data(STYLE)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
         self.add(root)
@@ -67,7 +102,7 @@ class Window(Gtk.Window):
         frame.add(flow)
         root.pack_start(frame, False, False, 0)
 
-        bar = Gtk.Box(spacing=6)
+        bar = self.bar = Gtk.Box(spacing=6)
         # pack_end fills from the right, so Load goes in first
         for label, handler, pack in (("Select all", lambda *_: self.set_all(True), bar.pack_start),
                                      ("Select none", lambda *_: self.set_all(False), bar.pack_start),
@@ -105,8 +140,26 @@ class Window(Gtk.Window):
         log_scroll = Gtk.ScrolledWindow(shadow_type=Gtk.ShadowType.IN)
         log_scroll.add(self.log)
 
+        # The result is announced in a card floating over the selections.
+        self.selections = scroll
+        overlay = Gtk.Overlay()
+        overlay.add(scroll)
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10,
+                            halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.card.get_style_context().add_class("result")
+        self.headline = Gtk.Label()
+        self.headline.get_style_context().add_class("big")
+        self.detail = Gtk.Label(wrap=True, max_width_chars=44, justify=Gtk.Justification.CENTER)
+        close = Gtk.Button(label="OK", halign=Gtk.Align.CENTER)
+        close.connect("clicked", lambda *_: self.card.hide())
+        for widget in (self.headline, self.detail, close):
+            widget.show()
+            self.card.add(widget)
+        self.card.set_no_show_all(True)
+        overlay.add_overlay(self.card)
+
         pane = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
-        pane.pack1(scroll, True, False)
+        pane.pack1(overlay, True, False)
         pane.pack2(log_scroll, False, False)
         pane.set_position(430)
         root.pack_start(pane, True, True, 0)
@@ -184,8 +237,19 @@ class Window(Gtk.Window):
         return cmd
 
     def set_busy(self, busy):
-        for button in [self.run_button, *self.tool_buttons]:
-            button.set_sensitive(not busy)
+        for widget in [self.run_button, self.dry, self.bar, self.selections, *self.tool_buttons]:
+            widget.set_sensitive(not busy)
+        self.selections.set_opacity(0.4 if busy else 1.0)
+
+    def announce(self, style, headline, detail):
+        context = self.card.get_style_context()
+        for name in ("good", "bad", "neutral"):
+            context.remove_class(name)
+        context.add_class(style)
+        self.headline.set_text(headline)
+        self.detail.set_text(detail)
+        self.detail.set_visible(bool(detail))
+        self.card.show()
 
     def run(self, *_):
         ids = self.selected()
@@ -203,6 +267,9 @@ class Window(Gtk.Window):
             self.append("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.\n")
             return
         self.set_busy(True)
+        self.card.hide()
+        self.states = {}
+        self.quiet = ids == ["power-settings"]  # its window opening says enough
         self.dry_run = self.dry.get_active()  # a preview must not untick anything
         self.log.get_buffer().set_text("")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -223,6 +290,7 @@ class Window(Gtk.Window):
 
     def result(self, ident, state):
         """Untick what worked, so only the rest is left to retry."""
+        self.states[ident] = state
         if state == "completed" and not self.dry_run and ident in self.checks:
             self.checks[ident].set_active(False)
 
@@ -231,6 +299,9 @@ class Window(Gtk.Window):
             self.append("Authorization was cancelled or failed.\n")
         self.proc = None
         self.set_busy(False)
+        style, headline, detail = outcome(code, self.states, self.dry_run)
+        if not (self.quiet and style == "good"):
+            self.announce(style, headline, detail)
         self.refresh()
 
     def prompt(self, proc, kind, prompt, default):
