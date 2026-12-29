@@ -224,16 +224,20 @@ check "import restores settings" grep -qx 'CLOCK_FORMAT=%H' "$T/im/.config/linux
 mkdir -p "$T/sm/proc/42/fd" "$T/sm/proc/43/fd"
 echo bitwarden-app >"$T/sm/proc/42/comm"; echo '7f00-7f01 rw-s 0 00:0f 1 /secretmem (deleted)' >"$T/sm/proc/42/maps"
 echo bash >"$T/sm/proc/43/comm"; echo '7f00-7f01 r-xp 0 00:0f 2 /usr/bin/bash' >"$T/sm/proc/43/maps"
-holders=$( task() { :; }; tool() { :; }; LH_SYSROOT="$T/sm"; source "$ROOT/tasks/power.sh"; _secretmem_users )
+holders=$( task() { :; }; tool() { :; }; turn_off() { :; }; LH_SYSROOT="$T/sm"; source "$ROOT/tasks/power.sh"; _secretmem_users )
 check "names the program blocking hibernation" test "$holders" = bitwarden-app
 # Run as tasks are (set -e, pipefail), with processes we are not allowed to read.
 unreadable() (
     set -eo pipefail
-    task() { :; }; tool() { :; }; LH_SYSROOT="$1"; source "$ROOT/tasks/power.sh"
+    task() { :; }; tool() { :; }; turn_off() { :; }; LH_SYSROOT="$1"; source "$ROOT/tasks/power.sh"
     x=$(_secretmem_users); echo "ok$x"
 )
 mkdir -p "$T/sm0/proc/7/fd"; : >"$T/sm0/proc/7/maps"; chmod 000 "$T/sm0/proc/7/fd" "$T/sm0/proc/7/maps"
 check "unreadable processes do not stop the step" test "$(unreadable "$T/sm0")" = ok
 chmod 700 "$T/sm0/proc/7/fd"
+
+why() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$1" '$1 == "TASK" && $2 == id {print $6}'; }
+check "hibernation is turned off" test -n "$(why hibernate)"
+check "lid/button hibernate is turned off" test -n "$(why power-button-hibernate)"
 
 echo; echo "$fails failure(s)"; exit $((fails > 0))

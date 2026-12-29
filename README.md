@@ -172,7 +172,8 @@ AUTO_UPDATE=1
   `dconf load / < ~/.local/state/linux-helpers/dconf-backup-DATE.ini`
 - **Arch / CachyOS:** use the "Update system" tool before installing apps,
   so the package lists are current.
-- **Hibernation** depends on your hardware and boot loader. It will not work
+- **Hibernation** (and *Power button and lid close hibernate*) is turned off
+  for now because it did not work reliably. When it returns, note that it depends on your hardware and boot loader. It will not work
   with Secure Boot on. Test it with nothing unsaved open.
 - **Minecraft Bedrock** has no official Linux version; this installs an
   unofficial launcher that needs the Android version of the game.

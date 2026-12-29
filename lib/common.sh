@@ -147,8 +147,13 @@ load_config() {
     done <"$file"
 }
 
+# turn_off ID REASON: keep an item listed, but greyed out and never run.
+declare -A TASK_OFF=()
+turn_off() { TASK_OFF[$1]=$2; }
+
 # Prints why a task cannot run here, or nothing if it can.
 task_unavailable() {
+    if [[ -n ${TASK_OFF[$1]:-} ]]; then echo "${TASK_OFF[$1]}"; return; fi
     local req=${TASK_REQ[$1]}
     case $req in
         "") ;;

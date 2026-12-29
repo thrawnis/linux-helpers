@@ -7,6 +7,11 @@ tool power-settings "Open power settings" cinnamon,gnome,kde 0
 task power-button-hibernate "Power" "Power button and lid close hibernate" "" 0
 task power-button-off "Power" "Disable physical power button" "" 0
 
+# Did not work on real hardware (Mint, kernel 7.0); off until it does.
+# The power button item goes with it, as it would set the lid to hibernate.
+turn_off hibernate "turned off until it works reliably"
+turn_off power-button-hibernate "turned off along with hibernation"
+
 task_suspend() {
     as_root systemctl unmask sleep.target suspend.target
     if [[ -r /sys/power/state ]] && ! grep -Eq 'mem|freeze|standby' /sys/power/state; then
