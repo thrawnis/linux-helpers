@@ -68,10 +68,18 @@ def query():
     return system, tasks, tools
 
 
+def default_size():
+    """Roomy, but never larger than the screen's usable area."""
+    display = Gdk.Display.get_default()
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
+    area = monitor.get_workarea()
+    return min(1000, area.width - 40), min(1100, area.height - 60)
+
+
 class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="Linux Helpers")
-        self.set_default_size(760, 720)
+        self.set_default_size(*default_size())
         self.system, self.tasks, tools = query()
         self.checks = {}
         self.ticks = {}  # the ✓ column, left of each checkbox
@@ -84,6 +92,7 @@ class Window(Gtk.Window):
         self.about_box = Gtk.Box()
         self.about_box.get_style_context().add_class("about")
         self.about_box.pack_start(self.about, True, True, 0)
+        self.about_box.set_opacity(0)  # appears when an item is pointed at
 
         css = Gtk.CssProvider()
         css.load_from_data(STYLE)
@@ -154,7 +163,7 @@ class Window(Gtk.Window):
             hover.add(row)
             listing.pack_start(hover, False, False, 0)
             self.explain(hover, task["title"], task["about"])
-            self.explain(check, task["title"], task["about"])
+            self.explain(check, task["title"], task["about"], leaves=False)
             self.checks[task["id"]] = check
             self.ticks[task["id"]] = tick
             self.mark(task)
@@ -187,7 +196,7 @@ class Window(Gtk.Window):
         pane = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         pane.pack1(overlay, True, False)
         pane.pack2(log_scroll, False, False)
-        pane.set_position(430)
+        log_scroll.set_size_request(-1, 110)  # the list gets the rest
         root.pack_start(pane, True, True, 0)
         root.pack_start(self.about_box, False, False, 0)
 
@@ -206,15 +215,27 @@ class Window(Gtk.Window):
         if os.environ.get("LH_UPDATE_MSG"):
             self.append(os.environ["LH_UPDATE_MSG"] + "\n")
 
-    def explain(self, widget, title, text):
-        """Show text in the description line on mouse-over or keyboard focus."""
+    def explain(self, widget, title, text, leaves=True):
+        """Show the description panel on mouse-over or keyboard focus only."""
         def show(*_):
             self.about.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>\n"
                                   f"{GLib.markup_escape_text(text)}")
+            # Faded rather than hidden, so the list does not jump about.
+            self.about_box.set_opacity(1)
+            return False
+
+        def hide(_widget, event):
+            # Moving onto a child of the same row is not leaving it.
+            if getattr(event, "detail", None) != Gdk.NotifyType.INFERIOR:
+                self.about_box.set_opacity(0)
             return False
         widget.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK)
         widget.connect("enter-notify-event", show)
         widget.connect("focus-in-event", show)
+        widget.connect("focus-out-event", hide)
+        if leaves:
+            widget.add_events(Gdk.EventMask.LEAVE_NOTIFY_MASK)
+            widget.connect("leave-notify-event", hide)
 
     def mark(self, task):
         """Label a checkbox, with a tick if that step is already in place."""
