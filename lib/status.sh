@@ -40,6 +40,7 @@ _pkg() {   # every name installed
 }
 _flatpak() { [[ $'\n'$_FLATPAKS$'\n' == *$'\n'"$1"$'\n'* ]]; }
 _menu() { grep -Eq -- "$1" <<<"$_MENU"; }   # a lower-case menu entry file name
+_file_has_user() { grep -Eqs -- "$2" "$1"; }
 _file_has() { grep -Eqs -- "$2" "$LH_SYSROOT$1"; }
 
 # Current value of a desktop setting, without the uint32/uint64 prefix.
@@ -182,6 +183,12 @@ check_win_l() {
             local v
             v=$(_kread kglobalshortcutsrc ksmserver "Lock Session")
             [[ -z $v || ${v%%,*} == *Meta+L* ]] ;;
+    esac
+}
+check_no_grouping() {
+    case $DESKTOP in
+        cinnamon) _applet grouped-window-list@cinnamon.org group-apps false ;;
+        kde) _file_has_user "$(_panel_file)" '^groupingStrategy=0$' ;;
     esac
 }
 check_pin_order() {

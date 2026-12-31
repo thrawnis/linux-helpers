@@ -6,6 +6,7 @@ task lock-clock "Desktop" "Screensaver / lock screen clock format" cinnamon,gnom
 task panel-center "Desktop" "Center the Start button and taskbar icons" cinnamon,kde
 task middle-click "Desktop" "Middle click on a taskbar app opens a new window" cinnamon,gnome,kde
 task win-l "Desktop" "Win+L locks the screen" cinnamon,gnome,kde
+task no-grouping "Desktop" "Show each window separately on the panel (no grouping)" cinnamon,kde
 task pin-order "Desktop" "Allow dragging pinned panel apps into a new order" cinnamon,kde
 task snip-key "Desktop" "Super+Shift+S takes a screenshot of a selected area" cinnamon,gnome,kde
 task hide-volumes "Desktop" "Hide mounted drives and network shares on desktop/dock" cinnamon,gnome
@@ -95,6 +96,25 @@ task_win_l() {
             gset org.cinnamon.desktop.keybindings.media-keys screensaver "['<Super>l', '<Control><Alt>l', 'XF86ScreenSaver']" ;;
         gnome) gset org.gnome.settings-daemon.plugins.media-keys screensaver "['<Super>l']" ;;
         kde) info "KDE Plasma already locks with Win+L; nothing to change. (System Settings > Shortcuts > Session Management)" ;;
+    esac
+}
+
+task_no_grouping() {
+    case $DESKTOP in
+        cinnamon) applet_set grouped-window-list@cinnamon.org group-apps=false ;;
+        kde)
+            plasma_script 40-no-grouping <<'JS'
+panels().forEach(function (panel) {
+    ["org.kde.plasma.icontasks", "org.kde.plasma.taskmanager"].forEach(function (type) {
+        panel.widgets(type).forEach(function (w) {
+            w.currentConfigGroup = ["General"];
+            w.writeConfig("groupingStrategy", 0);
+            w.reloadConfig();
+        });
+    });
+});
+JS
+            plasma_apply_now ;;
     esac
 }
 
