@@ -79,6 +79,12 @@ porcelain() {
     done
 }
 
+# Menu entries made by an older version get the new icon.
+refresh_launcher() {
+    local file="${XDG_DATA_HOME:-$HOME/.local/share}/applications/linux-helpers.desktop"
+    ! grep -qs '^Icon=preferences-system$' "$file" || install_launcher >/dev/null
+}
+
 install_launcher() {
     local dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     mkdir -p "$dir"
@@ -88,7 +94,8 @@ Type=Application
 Name=Linux Helpers
 Comment=Set up and customize this Linux install
 Exec="$LH_ROOT/linux-helpers" --gui
-Icon=preferences-system
+Icon=$LH_ROOT/gui/icon.svg
+StartupWMClass=linux-helpers
 Terminal=false
 Categories=System;Settings;
 DESKTOP
@@ -131,7 +138,7 @@ main() {
     case $mode in
         list) echo "Detected: $DISTRO_NAME ($DISTRO_FAMILY family), desktop: $DESKTOP  (✓ = already set up)"; list_tasks ;;
         porcelain) porcelain ;;
-        gui) exec python3 "$LH_ROOT/gui/linux_helpers_gui.py" ;;
+        gui) refresh_launcher; exec python3 "$LH_ROOT/gui/linux_helpers_gui.py" ;;
         all)
             local ids=()
             for id in "${TASK_IDS[@]}"; do

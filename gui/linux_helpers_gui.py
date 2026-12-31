@@ -17,6 +17,7 @@ except (ImportError, ValueError):
              "Arch: sudo pacman -S python-gobject gtk3")
 
 SCRIPT = str(Path(__file__).resolve().parent.parent / "linux-helpers")
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.svg")
 PROFILE = Path.home() / ".config/linux-helpers/profile"
 HINT = "Point at an item to see what it does."
 
@@ -88,6 +89,10 @@ class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="Linux Helpers")
         self.set_default_size(*default_size())
+        try:
+            self.set_icon_from_file(ICON)
+        except GLib.Error:
+            pass  # no SVG support: keep the desktop's generic icon
         self.system, self.tasks, tools = query()
         self.checks = {}
         self.ticks = {}  # the ✓ column, left of each checkbox
@@ -527,6 +532,7 @@ class Window(Gtk.Window):
 
 
 if __name__ == "__main__":
+    GLib.set_prgname("linux-helpers")  # lets the panel match the menu entry's icon
     window = Window()
     window.show_all()
     Gtk.main()
