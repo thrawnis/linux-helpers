@@ -37,6 +37,7 @@ self_update() {
             echo "$LH_UPDATE_MSG"
             # Keep the list of changes where the Logs button can find it.
             if declare -F _log_create >/dev/null; then
+                # shellcheck disable=SC2034  # an empty LH_LOG makes _log_create start a new file
                 ( LH_LOG=""; _log_create && log_only "$LH_UPDATE_MSG" ) || true
             fi
             return 0
