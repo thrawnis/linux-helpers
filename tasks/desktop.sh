@@ -6,6 +6,7 @@ task lock-clock "Desktop" "Screensaver / lock screen clock format" cinnamon,gnom
 task panel-center "Desktop" "Center the Start button and taskbar icons" cinnamon,kde
 task middle-click "Desktop" "Middle click on a taskbar app opens a new window" cinnamon,gnome,kde
 task win-l "Desktop" "Win+L locks the screen" cinnamon,gnome,kde
+task pin-order "Desktop" "Allow dragging pinned panel apps into a new order" cinnamon,kde
 task snip-key "Desktop" "Super+Shift+S takes a screenshot of a selected area" cinnamon,gnome,kde
 task hide-volumes "Desktop" "Hide mounted drives and network shares on desktop/dock" cinnamon,gnome
 task desktop-trash "Desktop" "Show Trash icon on desktop" cinnamon,gnome,kde
@@ -94,6 +95,35 @@ task_win_l() {
             gset org.cinnamon.desktop.keybindings.media-keys screensaver "['<Super>l', '<Control><Alt>l', 'XF86ScreenSaver']" ;;
         gnome) gset org.gnome.settings-daemon.plugins.media-keys screensaver "['<Super>l']" ;;
         kde) info "KDE Plasma already locks with Win+L; nothing to change. (System Settings > Shortcuts > Session Management)" ;;
+    esac
+}
+
+task_pin_order() {
+    case $DESKTOP in
+        cinnamon)
+            # "Pin to panel" and the menu's "Add to panel" use different applets.
+            local pair found=0
+            for pair in grouped-window-list@cinnamon.org=enable-app-button-dragging \
+                panel-launchers@cinnamon.org=allow-dragging; do
+                [[ -d $LH_SYSROOT/usr/share/cinnamon/applets/${pair%=*} ]] || continue
+                applet_set "${pair%=*}" "${pair#*=}=true"
+                found=1
+            done
+            ((found)) || skip "neither panel applet was found"
+            note "Drag an icon along the panel to move it. Turn off the panel's Edit mode first." ;;
+        kde)
+            plasma_script 30-pin-order <<'JS'
+panels().forEach(function (panel) {
+    ["org.kde.plasma.icontasks", "org.kde.plasma.taskmanager"].forEach(function (type) {
+        panel.widgets(type).forEach(function (w) {
+            w.currentConfigGroup = ["General"];
+            w.writeConfig("sortingStrategy", 1);
+            w.reloadConfig();
+        });
+    });
+});
+JS
+            plasma_apply_now ;;
     esac
 }
 

@@ -184,6 +184,11 @@ check_win_l() {
             [[ -z $v || ${v%%,*} == *Meta+L* ]] ;;
     esac
 }
+check_pin_order() {
+    [[ $DESKTOP == cinnamon ]] &&
+        _applet grouped-window-list@cinnamon.org enable-app-button-dragging true &&
+        _applet panel-launchers@cinnamon.org allow-dragging true
+}
 check_snip_key() {
     case $DESKTOP in
         cinnamon) [[ $(_gs org.cinnamon.desktop.keybindings.media-keys area-screenshot) == *"'<Super><Shift>s'"* ]] ;;
