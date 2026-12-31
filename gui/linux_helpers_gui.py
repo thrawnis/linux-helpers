@@ -236,8 +236,11 @@ class Window(Gtk.Window):
         bottom.pack_end(self.run_button, False, False, 0)
         root.pack_start(bottom, False, False, 0)
         self.connect("delete-event", self.on_close)
-        if os.environ.get("LH_UPDATE_MSG"):
-            self.say(os.environ["LH_UPDATE_MSG"])
+        update = os.environ.get("LH_UPDATE_MSG", "")
+        if update:
+            # The list of changes is in the log; the window only says it happened.
+            self.say("Updated to the latest version." if update.startswith("Updated ")
+                     else update.splitlines()[0])
 
     def explain(self, widget, title, text, leaves=True):
         """Show the description panel on mouse-over or keyboard focus only."""

@@ -148,6 +148,10 @@ no_update() { ! update; }
 check "no update when current" no_update
 echo new >"$T/src/new-file"; g -C "$T/src" add -A; g -C "$T/src" commit -m second
 check "newer version is pulled" update
+echo newer >"$T/src/newer-file"; g -C "$T/src" add -A; g -C "$T/src" commit -m third-change
+(   LH_ROOT=$ROOT; source "$ROOT/lib/common.sh"; source "$ROOT/lib/update.sh"
+    LH_ROOT="$T/copy" LH_LOG_DIR="$T/uplog" TARGET_USER=$(id -un) TARGET_HOME="$T" self_update ) >/dev/null 2>&1
+check "the change list is written to a log" grep -qs third-change "$T"/uplog/linux-helpers-*.log
 check "new file arrived" test -f "$T/copy/new-file"
 echo two >>"$T/src/new-file"; g -C "$T/src" commit -am third; echo mine >>"$T/copy/linux-helpers"
 update >/dev/null 2>&1

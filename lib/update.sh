@@ -35,6 +35,10 @@ self_update() {
             LH_UPDATE_MSG="Updated linux-helpers ($from -> $to):"$'\n'"$(_git log --format='  - %s' "$from..$to")"
             export LH_UPDATE_MSG
             echo "$LH_UPDATE_MSG"
+            # Keep the list of changes where the Logs button can find it.
+            if declare -F _log_create >/dev/null; then
+                ( LH_LOG=""; _log_create && log_only "$LH_UPDATE_MSG" ) || true
+            fi
             return 0
         fi
         LH_UPDATE_MSG="An update is available but could not be applied; try: git pull"
