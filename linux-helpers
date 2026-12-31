@@ -14,6 +14,7 @@ source "$LH_ROOT/lib/kde.sh"
 source "$LH_ROOT/lib/status.sh"
 source "$LH_ROOT/lib/update.sh"
 source "$LH_ROOT/lib/descriptions.sh"
+source "$LH_ROOT/lib/revert.sh"
 
 # Registration order is run order (hibernation before the settings that use it,
 # SSH before the firewall, and so on).
@@ -29,6 +30,7 @@ Usage: ${0##*/} [options]
   --list              list every task and whether it applies to this machine
   --run ID[,ID...]    run specific tasks without the menu
   --all               run every task that is safe to bulk-select
+  --revert ID,ID     put those settings back to the distro default
   --profile FILE      run the tasks saved in FILE (one ID per line)
   --dry-run           show what would change, change nothing
   --no-update         do not check for a newer version on start
@@ -70,7 +72,9 @@ porcelain() {
         else
             state=""
             task_done "$id" && state="done"
-            printf 'TASK\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason" "$state" "${TASK_ABOUT[$id]:-}"
+            local undo=0
+            can_revert "$id" && undo=1
+            printf 'TASK\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "${TASK_CAT[$id]}" "${TASK_TITLE[$id]}" "${TASK_BULK[$id]}" "$reason" "$state" "${TASK_ABOUT[$id]:-}" "$undo"
         fi
     done
 }
@@ -101,6 +105,7 @@ main() {
             --porcelain) mode=porcelain ;;
             --all) mode=all ;;
             --run) mode=run; selection=${2:?--run needs task IDs}; shift ;;
+            --revert) mode=run; LH_REVERT=1; selection=${2:?--revert needs task IDs}; shift ;;
             --profile)
                 mode=run from_profile=1
                 [[ -r ${2:?--profile needs a file} ]] || die "Cannot read profile: $2"

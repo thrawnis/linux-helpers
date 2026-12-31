@@ -52,8 +52,39 @@ def user(uuid, values):
         print(f"  {home.name}: no saved {uuid} settings yet; the new default applies at first login")
 
 
+def unsystem(appdir, keys):
+    path = Path(appdir) / "settings-override.json"
+    data = load(path)
+    if data is None:
+        return
+    for key in keys:
+        data.pop(key, None)
+    save(path, data)
+
+
+def reset(uuid, appdir, keys):
+    # The default as shipped: the schema, plus any override still in place.
+    schema = load(Path(appdir) / "settings-schema.json") or {}
+    override = load(Path(appdir) / "settings-override.json") or {}
+    home = Path.home()
+    for base in (home / ".config/cinnamon/spices", home / ".cinnamon/configs"):
+        for path in sorted((base / uuid).glob("*.json")):
+            data = load(path)
+            if data is None:
+                continue
+            for key in keys:
+                default = override.get(key, {}).get("default", schema.get(key, {}).get("default"))
+                if key in data and default is not None:
+                    data[key]["value"] = data[key]["default"] = default
+            save(path, data)
+
+
 def main():
     mode, target, *pairs = sys.argv[1:]
+    if mode == "unsystem":
+        return unsystem(target, pairs)
+    if mode == "reset":
+        return reset(target, pairs[0], pairs[1:])
     values = {}
     for pair in pairs:
         key, _, raw = pair.partition("=")

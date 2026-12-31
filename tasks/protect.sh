@@ -63,6 +63,7 @@ task_snapshot_now() {
 }
 
 task_auto_updates() {
+    [[ $DISTRO_FAMILY != debian ]] || mark_ours auto-updates
     if [[ $DISTRO_ID == linuxmint ]]; then
         # Mint has its own updater; the Debian package would do nothing here.
         have mintupdate-automation || ((LH_DRY)) || skip "Mint's Update Manager is not installed"

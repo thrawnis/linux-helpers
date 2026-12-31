@@ -240,4 +240,19 @@ why() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$1" '$1 == "TASK" 
 check "hibernation is turned off" test -n "$(why hibernate)"
 check "lid/button hibernate is turned off" test -n "$(why power-button-hibernate)"
 
+missing_revert=$( task() { :; }; tool() { :; }; turn_off() { :; }; about() { :; }
+    source "$ROOT/lib/revert.sh"
+    for f in "$ROOT"/tasks/*.sh; do
+        # shellcheck disable=SC1090
+        source "$f"; done
+    for id in "${!REVERT_ON[@]}"; do declare -F "revert_${id//-/_}" >/dev/null || echo "$id"; done )
+check "every revert button has a revert step" test -z "$missing_revert"
+
+revertable() { LH_SYSROOT="$T/rv" "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$1" '$1 == "TASK" && $2 == id {print $9}'; }
+mkdir -p "$T/rv"
+check "no revert offered for what was never set up" test "$(revertable usb-wake)" = 0
+mkdir -p "$T/rv/etc/udev/rules.d"; : >"$T/rv/etc/udev/rules.d/90-linux-helpers-usb-wake.rules"
+check "revert offered once the tool set it up" test "$(revertable usb-wake)" = 1
+check "no revert for the firewall" test "$(revertable firewall)" = 0
+
 echo; echo "$fails failure(s)"; exit $((fails > 0))

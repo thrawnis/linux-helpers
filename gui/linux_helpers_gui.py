@@ -21,6 +21,7 @@ PROFILE = Path.home() / ".config/linux-helpers/profile"
 HINT = "Point at an item to see what it does."
 
 STYLE = b"""
+button.revert { padding: 0 6px; min-height: 0; min-width: 0; }
 .about { background: #e3f2fd; border: 1px solid #1565c0; border-left-width: 6px;
          border-radius: 6px; padding: 10px 14px; }
 .about label { color: #0d2c54; font-size: 115%; }
@@ -61,7 +62,7 @@ def query():
         if kind == "SYSTEM":
             system = dict(zip(("name", "family", "desktop"), fields))
         elif kind == "TASK":
-            tasks.append(dict(zip(("id", "category", "title", "bulk", "why", "state", "about"), fields)))
+            tasks.append(dict(zip(("id", "category", "title", "bulk", "why", "state", "about", "revert"), fields)))
         elif kind == "TOOL":
             tools.append(dict(zip(("id", "title", "root", "why", "about"), fields)))
     return system, tasks, tools
@@ -75,6 +76,8 @@ class Window(Gtk.Window):
         self.checks = {}
         self.ticks = {}  # the ✓ column, left of each checkbox
         self.proc = None
+        self.reverting = False
+        self.undos = {}
         self.about = Gtk.Label(label=HINT, xalign=0, yalign=0, wrap=True, lines=3,
                                max_width_chars=80, ellipsize=Pango.EllipsizeMode.END)
         self.about.set_size_request(-1, 66)  # room for three lines, so nothing jumps
@@ -139,6 +142,14 @@ class Window(Gtk.Window):
             tick = Gtk.Label(width_chars=2)  # keeps its width when empty, so boxes line up
             row.pack_start(tick, False, False, 0)
             row.pack_start(check, False, False, 0)
+            undo = Gtk.Button.new_from_icon_name("edit-undo-symbolic", Gtk.IconSize.MENU)
+            undo.set_relief(Gtk.ReliefStyle.NONE)
+            undo.get_style_context().add_class("revert")
+            undo.set_tooltip_text("Revert to default")
+            undo.connect("clicked", self.ask_revert, task)
+            undo.set_no_show_all(True)  # shown only when a revert is safe
+            row.pack_start(undo, False, False, 0)
+            self.undos[task["id"]] = undo
             hover = Gtk.EventBox()  # so greyed-out rows explain themselves too
             hover.add(row)
             listing.pack_start(hover, False, False, 0)
@@ -213,6 +224,7 @@ class Window(Gtk.Window):
         check.get_child().set_markup(text)
         tick = self.ticks[task["id"]]
         tick.set_markup('<span foreground="#2e7d32"><b>✓</b></span>' if done else "")
+        self.undos[task["id"]].set_visible(task.get("revert") == "1")
         for widget in (tick, check):
             widget.set_tooltip_text("Already set up" if done else None)
 
@@ -257,9 +269,9 @@ class Window(Gtk.Window):
         buf.insert(buf.get_end_iter(), text)
         self.log.scroll_to_mark(buf.create_mark(None, buf.get_end_iter(), False), 0, False, 0, 0)
 
-    def command(self, ids, dry, needs_root=True):
+    def command(self, ids, dry, needs_root=True, revert=False):
         env = ["LH_GUI=1", f"LH_DESKTOP={self.system['desktop']}"]
-        cmd = ["env", *env, SCRIPT, "--run", ",".join(ids)]
+        cmd = ["env", *env, SCRIPT, "--revert" if revert else "--run", ",".join(ids)]
         if dry:
             return cmd + ["--dry-run"]
         if needs_root and os.geteuid() != 0:
@@ -290,11 +302,26 @@ class Window(Gtk.Window):
             return
         self.start(ids)
 
+    def ask_revert(self, _button, task):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True,
+                                   message_type=Gtk.MessageType.QUESTION,
+                                   text="Revert to default?")
+        dialog.format_secondary_text(f"{task['title']}\n\nThis puts the setting back to your distro's default.")
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Revert", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.connect("response", self.on_revert_answer, task["id"])
+        dialog.show()
+
+    def on_revert_answer(self, dialog, response, ident):
+        dialog.destroy()
+        if response == Gtk.ResponseType.ACCEPT:
+            self.start([ident], revert=True)
+
     def run_tool(self, _button, tool):
         self.start([tool["id"]], tool["root"] == "1")
 
-    def start(self, ids, needs_root=True):
-        cmd = self.command(ids, self.dry.get_active(), needs_root)
+    def start(self, ids, needs_root=True, revert=False):
+        cmd = self.command(ids, self.dry.get_active(), needs_root, revert)
         if cmd is None:
             self.append("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.\n")
             return
@@ -305,6 +332,7 @@ class Window(Gtk.Window):
         self.restart = None
         self.quiet = ids == ["power-settings"]  # its window opening says enough
         self.dry_run = self.dry.get_active()  # a preview must not untick anything
+        self.reverting = revert
         self.log.get_buffer().set_text("")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
@@ -329,7 +357,7 @@ class Window(Gtk.Window):
     def result(self, ident, state):
         """Untick what worked, so only the rest is left to retry."""
         self.states[ident] = state
-        if state == "completed" and not self.dry_run and ident in self.checks:
+        if state == "completed" and not (self.dry_run or self.reverting) and ident in self.checks:
             self.checks[ident].set_active(False)
 
     def finished(self, code):

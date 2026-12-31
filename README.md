@@ -90,6 +90,14 @@ to your next install.
   (GNOME Files), and adds *Create Shortcut* to Dolphin. A shortcut is a
   symbolic link: move it anywhere, but it breaks if the original is moved.
 
+## Reverting
+
+An undo button (**r** in the terminal menu, or `--revert ID`) appears next to a
+setting only when undoing it is safe: the tool made the change and it is still
+in place. It returns the setting to your distro's default, not to whatever you
+had before. Installed programs, the firewall, the SSH server, snapshots and
+hibernation have no revert.
+
 ## Moving to another distro
 
 **Export my setup to a file** writes your saved selection, everything detected

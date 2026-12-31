@@ -53,6 +53,7 @@ task_flatpak_menu() {
 # dragging in a file from a share mounted there fails.
 task_flatpak_mnt() {
     have flatpak || ((LH_DRY)) || skip "Flatpak is not installed"
+    mark_ours flatpak-mnt
     # Apps installed for everyone...
     as_root flatpak override --filesystem=/mnt
     # ...and apps a single user installed.

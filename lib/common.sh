@@ -149,11 +149,12 @@ load_config() {
 
 # turn_off ID REASON: keep an item listed, but greyed out and never run.
 declare -A TASK_OFF=()
+LH_REVERT=${LH_REVERT:-0}
 turn_off() { TASK_OFF[$1]=$2; }
 
 # Prints why a task cannot run here, or nothing if it can.
 task_unavailable() {
-    if [[ -n ${TASK_OFF[$1]:-} ]]; then echo "${TASK_OFF[$1]}"; return; fi
+    if [[ -n ${TASK_OFF[$1]:-} ]] && ((!${LH_REVERT:-0})); then echo "${TASK_OFF[$1]}"; return; fi
     local req=${TASK_REQ[$1]}
     case $req in
         "") ;;
@@ -520,7 +521,7 @@ run_tasks() (
     for id in "$@"; do
         [[ -n ${TASK_TITLE[$id]:-} ]] || die "Unknown task: $id (see --list)"
     done
-    if has_task power-button-off && has_task power-button-hibernate; then
+    if ((!LH_REVERT)) && has_task power-button-off && has_task power-button-hibernate; then
         die "Choose either 'disable physical power button' or 'power button and lid hibernate', not both."
     fi
 
@@ -534,18 +535,24 @@ run_tasks() (
     fi
 
     for id in "${REQUESTED[@]}"; do
-        printf '\n==> %s\n' "${TASK_TITLE[$id]}"
+        printf '\n==> %s%s\n' "$( ((LH_REVERT)) && echo 'Revert: ')" "${TASK_TITLE[$id]}"
         reason=$(task_unavailable "$id")
         if [[ -n $reason ]]; then
             warn "Skipped: $reason"; STATUS[$id]=skipped DETAIL[$id]=$reason; continue
         fi
         # An app installed some other way must not get a second copy.
-        if [[ $id == app-* && $id != app-docker ]] && load_installed && task_done "$id"; then
+        if ((!LH_REVERT)) && [[ $id == app-* && $id != app-docker ]] && load_installed && task_done "$id"; then
             info "Already installed; nothing to do."
             STATUS[$id]=completed DETAIL[$id]="already installed"
             continue
         fi
         fn="task_${id//-/_}"
+        if ((LH_REVERT)); then
+            if ! can_revert "$id"; then
+                warn "Skipped: nothing to revert here"; STATUS[$id]=skipped DETAIL[$id]="nothing to revert here"; continue
+            fi
+            fn="revert_${id//-/_}"
+        fi
         rm -f "$LH_STATE/skip" "$LH_STATE/problem"
         STATUS[$id]=interrupted
         ( set -e; "$fn" )

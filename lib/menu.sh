@@ -35,7 +35,7 @@ run_menu() {
 
         printf '\033[H\033[2J'
         printf 'Linux Helpers: %s, desktop: %s%s\n' "$DISTRO_NAME" "$DESKTOP" "$( ((LH_DRY)) && echo '  [DRY RUN]')"
-        printf 'space toggle  a all/none  c category  d dry-run  s save  l load  q quit\n'
+        printf 'space toggle  a all/none  c category  d dry-run  s save  l load  r revert  q quit\n'
         printf 'enter: run ticked items, or the tool [>] under the cursor.  ✓ = already set up\n\n'
         for ((i = top; i < n && i < top + height; i++)); do
             id=${items[i]}
@@ -85,6 +85,18 @@ run_menu() {
                     [[ ${TASK_CAT[$id]} == "$cat" && -z ${why[i]} && ${TASK_BULK[$id]} == 1 ]] && sel[i]=$on
                 done ;;
             d) LH_DRY=$((1 - LH_DRY)) ;;
+            r)
+                id=${items[cur]}
+                can_revert "$id" || { msg="Nothing to revert for this item"; continue; }
+                tput cnorm 2>/dev/null
+                printf '\033[H\033[2J'
+                if confirm "Put '${TASK_TITLE[$id]}' back to the default?"; then
+                    LH_REVERT=1 run_tasks "$id"
+                    read -rp $'\nPress Enter to return to the menu ' _
+                    already[cur]=" "
+                    task_done "$id" && already[cur]="✓"
+                fi
+                tput civis 2>/dev/null ;;
             s)
                 mkdir -p "$(dirname "$profile")"
                 for ((i = 0; i < n; i++)); do ((sel[i])) && echo "${items[i]}"; done >"$profile"
