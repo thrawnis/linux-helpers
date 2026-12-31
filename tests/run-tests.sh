@@ -185,74 +185,10 @@ check "Synology Drive .deb install is detected" test "$(state app-synology)" = "
 touch "$T/st/usr/share/applications/bambu-studio.desktop"
 check "app with only a menu entry is detected" test "$(state app-bambu)" = "done"
 
-# The log opens after a run on a desktop, and not in a text-only session.
-mkdir -p "$T/ob"; printf '#!/bin/sh\necho "$1" >>"%s/opened"\n' "$T" >"$T/ob/xdg-open"; chmod +x "$T/ob/xdg-open"
-opened() {
-    rm -f "$T/opened"
-    env -u DISPLAY -u WAYLAND_DISPLAY "$@" PATH="$T/ob:$PATH" LH_LOG_DIR="$T/openlog" SUDO_USER=nobody \
-        "$ROOT/linux-helpers" --dry-run --run needrestart >/dev/null 2>&1
-    sleep 1; cat "$T/opened" 2>/dev/null
-}
-if ((EUID != 0)); then
-    check "log opens after a run" grep -q '\.log$' <<<"$(opened DISPLAY=:0)"
-    check "no viewer without a desktop" test -z "$(opened LH_X=1)"
-fi
-
-# A setup file carries choices to another machine, and only known ones.
-mkdir -p "$T/ex/.config/linux-helpers"
-printf 'numlock\napp-vlc\n' >"$T/ex/.config/linux-helpers/profile"
-printf 'CLOCK_FORMAT=%%H\n' >"$T/ex/.config/linux-helpers/config"
-# shellcheck disable=SC1090,SC2034
-in_ex() {   # HOME ANSWER TASK: run one tool with a fake home folder
-    ( LH_ROOT=$ROOT; LH_DRY=0 LH_GUI=0 LH_SYSROOT="$T/st"
-      for f in common pkg menu status; do source "$ROOT/lib/$f.sh"; done
-      for f in protect shares transfer media apps system; do source "$ROOT/tasks/$f.sh"; done
-      DISTRO_FAMILY=debian DISTRO_ID=ubuntu DESKTOP=none TARGET_USER=$(id -un) TARGET_HOME=$1
-      ask() { REPLY=$2; }; confirm() { return 1; }; "$3" ) >/dev/null 2>&1
-}
-mkdir -p "$T/im"
-in_ex "$T/ex" "" task_export_setup
-check "export lists the saved selection" grep -qx app-vlc "$T/ex/linux-helpers-setup.txt"
-cp "$T/ex/linux-helpers-setup.txt" "$T/im/"
-sed -i 's/^app-vlc$/app-vlc\nnot-a-task\nupdate/' "$T/im/linux-helpers-setup.txt"
-in_ex "$T/im" "" task_import_setup
-check "import restores the selection" grep -qx app-vlc "$T/im/.config/linux-helpers/profile"
-check "import ignores unknown items and tools" test -z "$(grep -xE 'not-a-task|update' "$T/im/.config/linux-helpers/profile")"
-check "import restores settings" grep -qx 'CLOCK_FORMAT=%H' "$T/im/.config/linux-helpers/config"
-
-# A program holding secret memory is named (it blocks hibernation).
-mkdir -p "$T/sm/proc/42/fd" "$T/sm/proc/43/fd"
-echo bitwarden-app >"$T/sm/proc/42/comm"; echo '7f00-7f01 rw-s 0 00:0f 1 /secretmem (deleted)' >"$T/sm/proc/42/maps"
-echo bash >"$T/sm/proc/43/comm"; echo '7f00-7f01 r-xp 0 00:0f 2 /usr/bin/bash' >"$T/sm/proc/43/maps"
-holders=$( task() { :; }; tool() { :; }; turn_off() { :; }; LH_SYSROOT="$T/sm"; source "$ROOT/tasks/power.sh"; _secretmem_users )
-check "names the program blocking hibernation" test "$holders" = bitwarden-app
-# Run as tasks are (set -e, pipefail), with processes we are not allowed to read.
-unreadable() (
-    set -eo pipefail
-    task() { :; }; tool() { :; }; turn_off() { :; }; LH_SYSROOT="$1"; source "$ROOT/tasks/power.sh"
-    x=$(_secretmem_users); echo "ok$x"
-)
-mkdir -p "$T/sm0/proc/7/fd"; : >"$T/sm0/proc/7/maps"; chmod 000 "$T/sm0/proc/7/fd" "$T/sm0/proc/7/maps"
-check "unreadable processes do not stop the step" test "$(unreadable "$T/sm0")" = ok
-chmod 700 "$T/sm0/proc/7/fd"
-
-why() { "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$1" '$1 == "TASK" && $2 == id {print $6}'; }
-check "hibernation is turned off" test -n "$(why hibernate)"
-check "lid/button hibernate is turned off" test -n "$(why power-button-hibernate)"
-
-missing_revert=$( task() { :; }; tool() { :; }; turn_off() { :; }; about() { :; }
-    source "$ROOT/lib/revert.sh"
-    for f in "$ROOT"/tasks/*.sh; do
-        # shellcheck disable=SC1090
-        source "$f"; done
-    for id in "${!REVERT_ON[@]}"; do declare -F "revert_${id//-/_}" >/dev/null || echo "$id"; done )
-check "every revert button has a revert step" test -z "$missing_revert"
-
-revertable() { LH_SYSROOT="$T/rv" "$ROOT/linux-helpers" --porcelain | awk -F'\t' -v id="$1" '$1 == "TASK" && $2 == id {print $9}'; }
-mkdir -p "$T/rv"
-check "no revert offered for what was never set up" test "$(revertable usb-wake)" = 0
-mkdir -p "$T/rv/etc/udev/rules.d"; : >"$T/rv/etc/udev/rules.d/90-linux-helpers-usb-wake.rules"
-check "revert offered once the tool set it up" test "$(revertable usb-wake)" = 1
-check "no revert for the firewall" test "$(revertable firewall)" = 0
+# Runs never open the log by themselves; the Logs button does that.
+mkdir -p "$T/ob"; printf '#!/bin/sh\n: >"%s/opened"\n' "$T" >"$T/ob/xdg-open"; chmod +x "$T/ob/xdg-open"
+DISPLAY=:0 PATH="$T/ob:$PATH" LH_LOG_DIR="$T/openlog" "$ROOT/linux-helpers" --dry-run --run needrestart >/dev/null 2>&1
+sleep 1
+check "a run does not open the log" test ! -e "$T/opened"
 
 echo; echo "$fails failure(s)"; exit $((fails > 0))

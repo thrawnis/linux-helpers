@@ -428,11 +428,9 @@ class Window(Gtk.Window):
             self.status.set_text("")
         if not (self.quiet and style == "good"):
             self.announce(style, headline, detail)
-        if self.log_file and not self.quiet:
-            self.open_log(self.log_file)
         self.refresh()
         if self.restart:
-            GLib.timeout_add(800, self.offer_reboot, self.restart)  # after the log window
+            self.offer_reboot(self.restart)
 
     def offer_reboot(self, reason):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True,

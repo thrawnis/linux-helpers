@@ -149,12 +149,6 @@ The window keeps the log hidden unless something fails (or you are using the
 network shares tool). **Logs** at the bottom opens the latest log file in your
 text editor.
 
-The log file opens in your text viewer when a run finishes, from the GUI or a
-terminal on the desktop (not over SSH, and not for *Open power settings*).
-
-If something you ran needs a restart (hibernation, the power button, a new
-computer name or some updates), you are offered *Restart now* or *Cancel*.
-
 While a run is in progress the GUI greys out the selections, then shows a large
 *Successful!* or *Error* message.
 
