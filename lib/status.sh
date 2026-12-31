@@ -184,6 +184,13 @@ check_win_l() {
             [[ -z $v || ${v%%,*} == *Meta+L* ]] ;;
     esac
 }
+check_snip_key() {
+    case $DESKTOP in
+        cinnamon) [[ $(_gs org.cinnamon.desktop.keybindings.media-keys area-screenshot) == *"'<Super><Shift>s'"* ]] ;;
+        gnome) [[ $(_gs org.gnome.shell.keybindings show-screenshot-ui) == *"'<Super><Shift>s'"* ]] ;;
+        kde) [[ $(_kread kglobalshortcutsrc services/org.kde.spectacle.desktop RectangularRegionScreenShot) == *Meta+Shift+S* ]] ;;
+    esac
+}
 check_hide_volumes() {
     case $DESKTOP in
         cinnamon) _gs_is org.nemo.desktop volumes-visible false ;;

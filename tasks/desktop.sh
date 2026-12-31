@@ -6,6 +6,7 @@ task lock-clock "Desktop" "Screensaver / lock screen clock format" cinnamon,gnom
 task panel-center "Desktop" "Center the Start button and taskbar icons" cinnamon,kde
 task middle-click "Desktop" "Middle click on a taskbar app opens a new window" cinnamon,gnome,kde
 task win-l "Desktop" "Win+L locks the screen" cinnamon,gnome,kde
+task snip-key "Desktop" "Super+Shift+S takes a screenshot of a selected area" cinnamon,gnome,kde
 task hide-volumes "Desktop" "Hide mounted drives and network shares on desktop/dock" cinnamon,gnome
 task desktop-trash "Desktop" "Show Trash icon on desktop" cinnamon,gnome,kde
 task nemo-path "Files" "Show full path instead of breadcrumbs" cinnamon,gnome,kde
@@ -93,6 +94,21 @@ task_win_l() {
             gset org.cinnamon.desktop.keybindings.media-keys screensaver "['<Super>l', '<Control><Alt>l', 'XF86ScreenSaver']" ;;
         gnome) gset org.gnome.settings-daemon.plugins.media-keys screensaver "['<Super>l']" ;;
         kde) info "KDE Plasma already locks with Win+L; nothing to change. (System Settings > Shortcuts > Session Management)" ;;
+    esac
+}
+
+# Each list keeps the desktop's own shortcut and adds the Windows one.
+task_snip_key() {
+    case $DESKTOP in
+        cinnamon)
+            gset org.cinnamon.desktop.keybindings.media-keys area-screenshot "['<Shift>Print', '<Super><Shift>s']" ;;
+        gnome)
+            # GNOME's Shift+Print takes the whole screen, so open the area picker.
+            gset org.gnome.shell.keybindings show-screenshot-ui "['Print', '<Super><Shift>s']" ;;
+        kde)
+            kset kglobalshortcutsrc services/org.kde.spectacle.desktop \
+                RectangularRegionScreenShot $'Meta+Shift+Print\tMeta+Shift+S'
+            note "Log out and in for Super+Shift+S to start working." ;;
     esac
 }
 
