@@ -435,17 +435,19 @@ _report() {
     local rc=$? id state done_n=0 failed_n=0
     trap - EXIT
     [[ -z $KEEPALIVE ]] || kill "$KEEPALIVE" 2>/dev/null
-    printf '\n---- Results%s ----\n' "$( ((LH_DRY)) && echo ' (dry run, nothing changed)')"
+    local mark skipped_n=0 lines=()
     for id in "${REQUESTED[@]}"; do
         state=${STATUS[$id]:-not run}
         case $state in
-            completed) ((done_n++)) ;;
-            FAILED*|interrupted) ((failed_n++)) ;;
+            completed) mark='✓ SUCCESS'; ((done_n++)) ;;
+            FAILED*) mark='✗ FAILED '; ((failed_n++)) ;;
+            interrupted) mark='✗ STOPPED'; ((failed_n++)) ;;
+            skipped) mark='- SKIPPED'; ((skipped_n++)) ;;
+            *) mark='✗ NOT RUN' ;;
         esac
-        printf '  %-11s %s (%s)%s\n' "$state" "${TASK_TITLE[$id]:-unknown task}" "$id" "${DETAIL[$id]:+: ${DETAIL[$id]}}"
+        lines+=("  $mark  ${TASK_TITLE[$id]:-unknown task} ($id)${DETAIL[$id]:+: ${DETAIL[$id]}}")
         if ((LH_GUI)); then printf '\036RESULT\t%s\t%s\n' "$id" "${state%% *}" >&3; fi
     done
-    echo "Requested: ${#REQUESTED[@]}, completed: $done_n, failed: $failed_n"
     if [[ -s ${LH_NOTES:-} ]]; then
         printf '\nThings to know:\n'
         sort -u "$LH_NOTES" | sed 's/^/  - /'
@@ -460,8 +462,13 @@ _report() {
         restart=$(sort -u "$LH_STATE/reboot" | tr '\n' ' ')
         printf '\nRestart needed: %s\n' "$restart"
     fi
+    [[ -z $LH_LOG ]] || printf '\nLog file: %s\n' "$LH_LOG"
+    # Kept last, so the bottom of the log always says how it went.
+    printf '\n================ SUMMARY%s ================\n' "$( ((LH_DRY)) && echo ' (dry run, nothing changed)')"
+    ((${#lines[@]})) && printf '%s\n' "${lines[@]}"
+    printf 'Requested: %d   ✓ succeeded: %d   ✗ failed: %d   - skipped: %d\n' \
+        "${#REQUESTED[@]}" "$done_n" "$failed_n" "$skipped_n"
     if [[ -n $LH_LOG ]]; then
-        printf '\nLog file: %s\n' "$LH_LOG"
         # Close our end and let the log catch up before returning.
         exec 1>&8 2>&9
         wait "$LOGGER" 2>/dev/null

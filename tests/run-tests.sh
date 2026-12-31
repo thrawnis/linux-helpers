@@ -122,13 +122,14 @@ report_run "good bad partial skipper"; rc=$?
 logfile=$(ls "$T"/logs/*.log)
 check "failed run exits non-zero" test "$rc" = 1
 check "log lines are timestamped" bash -c "! grep -vqE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} ' '$logfile'"
-check "log records completed step" grep -q 'completed *good task' "$logfile"
+check "log records completed step" grep -q 'SUCCESS *good task' "$logfile"
 check "log records failed step" grep -q 'FAILED *bad task' "$logfile"
 check "log records partial failure" grep -q 'FAILED *partial task (partial): half done' "$logfile"
-check "log records skip reason" grep -q 'skipped *skipper task (skipper): not needed' "$logfile"
-check "log has the totals" grep -q 'Requested: 4, completed: 1, failed: 2' "$logfile"
+check "log records skip reason" grep -q 'SKIPPED *skipper task (skipper): not needed' "$logfile"
+check "log has the totals" grep -q 'Requested: 4 .*succeeded: 1 .*failed: 2 .*skipped: 1' "$logfile"
+check "summary is the last thing in the log" bash -c "tail -n1 '$logfile' | grep -q 'Requested: 4'"
 report_run "good nope"
-check "errors still produce a report" bash -c "grep -q 'not run *good task' '$T'/logs/*.log && grep -q 'Unknown task: nope' '$T'/logs/*.log"
+check "errors still produce a report" bash -c "grep -q 'NOT RUN *good task' '$T'/logs/*.log && grep -q 'Unknown task: nope' '$T'/logs/*.log"
 
 # "Already set up" marks, against a scratch system folder.
 mkdir -p "$T/st/etc/ufw" "$T/st/etc/udev/rules.d"
