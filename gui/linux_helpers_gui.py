@@ -11,7 +11,7 @@ try:
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GLib, Gtk, Pango
+    from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 except (ImportError, ValueError):
     sys.exit("The GUI needs PyGObject and GTK 3. Debian/Mint: sudo apt install python3-gi gir1.2-gtk-3.0\n"
              "Arch: sudo pacman -S python-gobject gtk3")
@@ -48,7 +48,7 @@ def outcome(code, states, dry):
         return "bad", "Error", detail + "See the log below for details."
     if dry:
         return "neutral", "Preview complete", "Nothing was changed."
-    skip_text = f"{skipped} step(s) skipped; see the log below." if skipped else ""
+    skip_text = f"{skipped} step(s) skipped; press Logs to see why." if skipped else ""
     if not done:
         return "neutral", "Nothing changed", skip_text
     return "good", "Successful!", skip_text
@@ -66,6 +66,14 @@ def query():
         elif kind == "TOOL":
             tools.append(dict(zip(("id", "title", "root", "why", "about"), fields)))
     return system, tasks, tools
+
+
+def latest_log():
+    """The newest log file, wherever the utility was able to write it."""
+    dirs = (os.environ.get("LH_LOG_DIR") or os.path.dirname(SCRIPT),
+            Path.home() / ".local/state/linux-helpers")
+    logs = [p for d in dirs for p in Path(d).glob("linux-helpers-*.log")]
+    return str(max(logs, key=lambda p: p.stat().st_mtime)) if logs else None
 
 
 def default_size():
@@ -86,6 +94,7 @@ class Window(Gtk.Window):
         self.proc = None
         self.reverting = False
         self.undos = {}
+        self.log_file = None
         self.about = Gtk.Label(label=HINT, xalign=0, yalign=0, wrap=True, lines=3,
                                max_width_chars=80, ellipsize=Pango.EllipsizeMode.END)
         self.about.set_size_request(-1, 66)  # room for three lines, so nothing jumps
@@ -196,7 +205,11 @@ class Window(Gtk.Window):
         pane = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         pane.pack1(overlay, True, False)
         pane.pack2(log_scroll, False, False)
-        log_scroll.set_size_request(-1, 110)  # the list gets the rest
+        log_scroll.set_size_request(-1, 160)  # the list gets the rest
+        # Hidden until something goes wrong; the Logs button opens the file.
+        self.log.show()
+        log_scroll.set_no_show_all(True)
+        self.log_pane = log_scroll
         root.pack_start(pane, True, True, 0)
         root.pack_start(self.about_box, False, False, 0)
 
@@ -208,12 +221,18 @@ class Window(Gtk.Window):
         for check in self.checks.values():
             check.connect("toggled", self.count_selected)
         self.count_selected()
+        logs = Gtk.Button(label="Logs")
+        logs.set_tooltip_text("Open the latest log file in your text editor")
+        logs.connect("clicked", self.show_logs)
+        self.status = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
         bottom.pack_start(self.dry, False, False, 0)
+        bottom.pack_start(logs, False, False, 0)
+        bottom.pack_start(self.status, True, True, 0)
         bottom.pack_end(self.run_button, False, False, 0)
         root.pack_start(bottom, False, False, 0)
         self.connect("delete-event", self.on_close)
         if os.environ.get("LH_UPDATE_MSG"):
-            self.append(os.environ["LH_UPDATE_MSG"] + "\n")
+            self.say(os.environ["LH_UPDATE_MSG"])
 
     def explain(self, widget, title, text, leaves=True):
         """Show the description panel on mouse-over or keyboard focus only."""
@@ -274,18 +293,31 @@ class Window(Gtk.Window):
     def save(self, *_):
         PROFILE.parent.mkdir(parents=True, exist_ok=True)
         PROFILE.write_text("".join(i + "\n" for i in self.selected()))
-        self.append(f"Saved selection to {PROFILE}\n")
+        self.say(f"Saved selection to {PROFILE}")
 
     def load(self, *_):
         if not PROFILE.exists():
-            self.append(f"No saved selection at {PROFILE}\n")
+            self.say(f"No saved selection at {PROFILE}")
             return
         wanted = set(PROFILE.read_text().split())
         for ident, check in self.checks.items():
             check.set_active(ident in wanted and check.get_sensitive())
-        self.append(f"Loaded {PROFILE}\n")
+        self.say(f"Loaded {PROFILE}")
+
+    def say(self, message):
+        self.status.set_text(message)
+        self.append(message + "\n")
+
+    def show_logs(self, *_):
+        path = self.log_file or latest_log()
+        if path:
+            self.open_log(path)
+        else:
+            self.say("No log yet: run something first.")
 
     def append(self, text):
+        if text.startswith("==> "):
+            self.status.set_text("Working: " + text[4:].strip())
         buf = self.log.get_buffer()
         buf.insert(buf.get_end_iter(), text)
         self.log.scroll_to_mark(buf.create_mark(None, buf.get_end_iter(), False), 0, False, 0, 0)
@@ -319,7 +351,7 @@ class Window(Gtk.Window):
     def run(self, *_):
         ids = self.selected()
         if not ids:
-            self.append("Nothing selected.\n")
+            self.say("Nothing selected.")
             return
         self.start(ids)
 
@@ -344,7 +376,7 @@ class Window(Gtk.Window):
     def start(self, ids, needs_root=True, revert=False):
         cmd = self.command(ids, self.dry.get_active(), needs_root, revert)
         if cmd is None:
-            self.append("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.\n")
+            self.say("pkexec (polkit) is missing. Run ./linux-helpers in a terminal instead.")
             return
         self.set_busy(True)
         self.card.hide()
@@ -355,6 +387,9 @@ class Window(Gtk.Window):
         self.dry_run = self.dry.get_active()  # a preview must not untick anything
         self.reverting = revert
         self.log.get_buffer().set_text("")
+        self.status.set_text("Working...")
+        # The network shares tool reports into the log, so it needs to be seen.
+        self.log_pane.set_visible(ids == ["shares"])
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1, errors="replace")
         threading.Thread(target=self.reader, args=(self.proc,), daemon=True).start()
@@ -383,14 +418,19 @@ class Window(Gtk.Window):
 
     def finished(self, code):
         if code in (126, 127):
-            self.append("Authorization was cancelled or failed.\n")
+            self.say("Authorization was cancelled or failed.")
         self.proc = None
         self.set_busy(False)
         style, headline, detail = outcome(code, self.states, self.dry_run)
+        if style == "bad":
+            self.log_pane.show()
+        if code not in (126, 127):
+            self.status.set_text("")
         if not (self.quiet and style == "good"):
             self.announce(style, headline, detail)
         if self.log_file and not self.quiet:
             self.open_log(self.log_file)
+        self.refresh()
         if self.restart:
             GLib.timeout_add(800, self.offer_reboot, self.restart)  # after the log window
 
@@ -419,13 +459,18 @@ class Window(Gtk.Window):
             self.announce("bad", "Could not restart", error)
 
     def open_log(self, path):
+        editor = Gio.AppInfo.get_default_for_type("text/plain", False)
+        try:
+            if editor and editor.launch([Gio.File.new_for_path(path)], None):
+                return
+        except GLib.Error:
+            pass  # fall back to the desktop's generic opener
         try:
             subprocess.Popen(["xdg-open", path], stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
         except OSError as error:
-            self.append(f"Could not open the log: {error}\n")
-        self.refresh()
+            self.say(f"Could not open the log: {error}")
 
     def prompt(self, proc, kind, prompt, default):
         dialog = Gtk.Dialog(title="Linux Helpers", transient_for=self, modal=True)
@@ -477,7 +522,7 @@ class Window(Gtk.Window):
 
     def on_close(self, *_):
         if self.proc:
-            self.append("A run is in progress; wait for it to finish before closing.\n")
+            self.say("A run is in progress; wait for it to finish before closing.")
             return True
         Gtk.main_quit()
         return False
